@@ -1,0 +1,21 @@
+// رشيقة — icons and the lemon-girl drawing
+const ICONS = {
+  menu:'M4 6h16M4 12h16M4 18h16', home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  food:'M5 3v8a3 3 0 0 0 6 0V3M8 3v18M18 3c-2 2-3 5-3 8h3v10', gym:'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+  chart:'M4 20V11M10 20V5M16 20v-7M21 20H3', drop:'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z',
+  steps:'M8 3c2 0 3 2 3 5s-1 5-3 5-3-2-3-5 1-5 3-5zM7 15h3v3a1.5 1.5 0 0 1-3 0zM16 8c2 0 3 2 3 5s-1 5-3 5-3-2-3-5 1-5 3-5z',
+  moon:'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z', book:'M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-1 .2M20 4v14h-7',
+  mic:'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
+  cam:'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  flask:'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3', cal:'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
+  palette:'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-2 0-3h3a4 4 0 0 0 4-4c0-5-4-9-9-9zM7.5 11h.01M10 7h.01M15 7h.01',
+  user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', plus:'M12 5v14M5 12h14', check:'M5 12l5 5 9-10',
+  flame:'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 4V3z', heart:'M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z',
+  scale:'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 10a4 4 0 0 1 8 0h-4z',
+  bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c1 1 1 2 1 3.5h6c0-1.5 0-2.5 1-3.5A6 6 0 0 0 12 3z',
+  report:'M6 3h9l4 4v14H6zM9 12h7M9 16h5', back:'M9 6l6 6-6 6', fwd:'M15 6l-6 6 6 6', bell:'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', play:'M8 5v14l11-7z', smile:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 14c1 1.5 2.4 2 4 2s3-.5 4-2M9 9.5h.01M15 9.5h.01',
+  leaf:'M5 19c0-8 5-14 15-14 0 10-6 15-14 15zM5 19l7-7', logout:'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10', gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 7.5 4 7 3 10l2 1v2l-2 1 1 3 2-.5 1.5 1.5-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z'
+};
+const ic = (n, s = 20, c = 'currentColor') => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[n]||''}"/></svg>`;
+const mascot = (w=110) => `<svg width="${w}" height="${Math.round(w*1.2)}" viewBox="0 0 100 120" class="mascot"><path d="M44 97v13M56 97v13" stroke="#1F2A16" stroke-width="3" stroke-linecap="round"/><ellipse cx="42" cy="112" rx="5" ry="3" fill="#9BD33A" stroke="#1F2A16" stroke-width="2"/><ellipse cx="58" cy="112" rx="5" ry="3" fill="#9BD33A" stroke="#1F2A16" stroke-width="2"/><path d="M41 66L30 80M59 66L70 78" stroke="#1F2A16" stroke-width="3" stroke-linecap="round"/><circle cx="29" cy="81" r="3.5" fill="#FFE45C" stroke="#1F2A16" stroke-width="2"/><circle cx="71" cy="79" r="3.5" fill="#FFE45C" stroke="#1F2A16" stroke-width="2"/><path d="M41 60h18l11 38H30z" fill="#FFE45C" stroke="#1F2A16" stroke-width="2.5" stroke-linejoin="round"/><path d="M32.5 90h35l1.5 6H31z" fill="#fff"/><path d="M42 60c2 5 14 5 16 0" fill="#fff" stroke="#1F2A16" stroke-width="2"/><circle cx="45" cy="76" r="2" fill="#fff"/><circle cx="55" cy="80" r="2" fill="#fff"/><circle cx="48" cy="86" r="2" fill="#fff"/><circle cx="60" cy="72" r="2" fill="#fff"/><ellipse cx="26.5" cy="36" rx="4" ry="3.2" fill="#FFE45C" stroke="#1F2A16" stroke-width="2.2"/><ellipse cx="73.5" cy="36" rx="4" ry="3.2" fill="#FFE45C" stroke="#1F2A16" stroke-width="2.2"/><ellipse cx="50" cy="37" rx="23" ry="20" fill="#FFE45C" stroke="#1F2A16" stroke-width="2.5"/><path d="M50 17c3-8 11-11 19-9-2 8-9 12-18 10" fill="#9BD33A" stroke="#1F2A16" stroke-width="2.2" stroke-linejoin="round"/><path d="M38 20c-4-4-1-9 4-7 3 1 3 5 0 7" fill="#fff" stroke="#1F2A16" stroke-width="1.8"/><circle cx="42" cy="36" r="2.3" fill="#1F2A16"/><circle cx="58" cy="36" r="2.3" fill="#1F2A16"/><circle cx="37" cy="43" r="3" fill="#FFA9C0" opacity=".8"/><circle cx="63" cy="43" r="3" fill="#FFA9C0" opacity=".8"/><path d="M44 44c3 3 9 3 12 0" stroke="#1F2A16" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
