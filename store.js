@@ -14,7 +14,10 @@
     'auth/weak-password': 'كلمة السر لازم تكون 6 أحرف أو أكثر',
     'auth/popup-closed-by-user': 'سكّرتي نافذة جوجل قبل ما تخلص',
     'auth/network-request-failed': 'في مشكلة بالإنترنت، جربي كمان مرة',
-    'auth/too-many-requests': 'محاولات كتير، استني شوي وجربي'
+    'auth/too-many-requests': 'محاولات كتير، استني شوي وجربي',
+    'auth/unauthorized-domain': 'لازم نضيف عنوان الموقع بـ Authorized domains بإعدادات Firebase',
+    'auth/operation-not-allowed': 'الدخول بجوجل لسا مش مشغل بإعدادات Firebase',
+    'auth/popup-blocked': 'المتصفح منع نافذة جوجل، جربي كمان مرة'
   }[code] || 'صار خطأ، جربي كمان مرة');
 
   // ---------- try-out mode (this browser only) ----------
@@ -47,7 +50,8 @@
       accs[uid] = { email, name, pass: await hash(pass) }; ls.set('accounts', accs); ls.set('session', uid);
       this._cb({ uid, email, name });
     },
-    async google() { throw new Error('الدخول بجوجل بيشتغل بعد ما نربط التطبيق بـ Firebase. هلأ جربي بالإيميل وكلمة السر.'); },
+    async google() { throw new Error('الدخول بجوجل بيشتغل على موقع رشيقة الحقيقي. هون بتقدري تجربي بدون حساب.'); },
+    async trial() { const uid = 'trial'; const accs = ls.get('accounts', {}); accs[uid] = accs[uid] || { email: '', name: 'تجربة' }; ls.set('accounts', accs); ls.set('session', uid); this._cb({ uid, email: '', name: accs[uid].name }); },
     async reset() { throw new Error('استرجاع كلمة السر بيشتغل بعد ربط Firebase.'); },
     async signOut() { ls.set('session', null); this._cb(null); },
     async getProfile(uid) { return ls.get('p:' + uid, null); },

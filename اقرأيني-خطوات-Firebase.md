@@ -16,10 +16,10 @@
 
 (هاي الأرقام مش كلمة سر، عادي تنبعت، والحماية بتكون من القواعد بالخطوة 4.)
 
-## 3. شغلي طرق الدخول
+## 3. شغلي الدخول بجوجل
 1. من القائمة: **Build** ← **Authentication** ← **Get started**.
-2. اختاري **Email/Password**، شغلي أول زر (Enable)، و **Save**.
-3. ارجعي لـ **Add new provider** واختاري **Google**، شغليه، اختاري إيميلك تحت "Support email"، و **Save**.
+2. اختاري **Google**، شغليه (Enable)، اختاري إيميلك تحت "Support email"، و **Save**.
+   (الدخول بالتطبيق بجوجل بس، فما في داعي تشغلي Email/Password.)
 
 ## 4. اعملي قاعدة البيانات
 1. من القائمة: **Build** ← **Firestore Database** ← **Create database**.
@@ -39,9 +39,13 @@ service cloud.firestore {
 
 يعني كل وحدة بتشوف وبتعدل بياناتها هي بس.
 
-## 5. لما نحدد وين بدنا نحط الموقع
-بعد ما نتفق على رابط الموقع (مثلاً صفحة على جيت هاب تبعك)، بتضيفي الرابط هون عشان يزبط الدخول بجوجل:
-**Authentication** ← **Settings** ← **Authorized domains** ← **Add domain**.
+## 5. اسمحي للموقع بالدخول بجوجل
+**Authentication** ← **Settings** ← **Authorized domains** ← **Add domain** ← اكتبي `gamremarwa.github.io` ← **Add**.
+
+## 6. شغلي الموقع على جيت هاب
+1. افتحي مشروع `rashiqa` على جيت هاب ← **Settings** ← آخر الصفحة ← **Change visibility** ← **Public**.
+2. بنفس Settings ← **Pages** ← **Branch**: اختاري `main` و `/(root)` ← **Save**.
+3. بعد دقيقة أو دقيقتين الموقع بيفتح على: `gamremarwa.github.io/rashiqa`
 
 ---
 
@@ -49,7 +53,7 @@ service cloud.firestore {
 - `index.html` الصفحة الأساسية
 - `app.js` الشاشات وكل الحسابات
 - `data.js` الأكلات وسعراتها، التمارين، الثيمات (سهل تزيدي عليه)
-- `store.js` الدخول والحفظ (Firebase، أو نسخة تجربة على الجهاز إذا ما في إعدادات)
+- `store.js` الدخول بجوجل والحفظ (Firebase، أو نسخة تجربة على الجهاز إذا ما اتصل)
 - `firebase-config.js` هون بتنحط إعدادات Firebase
 - `manifest.json` و `sw.js` عشان ينزل كتطبيق على الشاشة الرئيسية
 - `firestore.rules` قواعد الحماية

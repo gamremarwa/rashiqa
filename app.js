@@ -12,7 +12,7 @@ const greet = () => { const h = new Date().getHours(); return h < 12 ? 'صباح
 const foodById = Object.fromEntries(D.foods.map(f => [f.id, f]));
 
 let S = null;            // store backend
-const st = { user: null, profile: null, day: null, key: todayKey(), view: 'home', authTab: 'in', setupStep: 0, draft: null, mealTab: null, msg: '' };
+const st = { user: null, profile: null, day: null, key: todayKey(), view: 'home', setupStep: 0, draft: null, mealTab: null, msg: '' };
 let saveT = null;
 
 // ---------- targets ----------
@@ -92,20 +92,16 @@ const tabs = on => `<nav class="tabs">${[['home', 'home', 'الرئيسية'], [
 
 // ---------- views ----------
 function vAuth() {
-  const tab = st.authTab, local = S.mode === 'local';
+  const local = S.mode === 'local';
   return `<div class="auth">
-  <div class="logo">${mascot(96)}</div><h1>رشيقة</h1><p class="slim">Slim</p><p class="mut">رفيقتك اليومية للأكل والرياضة والصحة</p>
-  ${local ? `<p class="trial">نسخة تجربة: البيانات بتنحفظ على هاد الجهاز بس، لحد ما نربط الحسابات.</p>` : ''}
-  <form id="authf" class="card form" novalidate>
-    ${tab === 'up' ? `<label>اسمك<input id="a-name" autocomplete="name" required></label>` : ''}
-    <label>${tab === 'reset' ? 'الإيميل' : 'الإيميل أو اسم المستخدم'}<input id="a-id" dir="ltr" autocomplete="username" required></label>
-    ${tab !== 'reset' ? `<label>كلمة السر<span class="pw"><input id="a-pass" type="password" dir="ltr" autocomplete="${tab === 'up' ? 'new-password' : 'current-password'}" required><button type="button" data-act="showpw">إظهار</button></span></label>` : ''}
-    ${tab === 'in' ? `<button type="button" class="link fg" data-act="authtab" data-t="reset">نسيتي كلمة السر؟</button>` : ''}
+  <div class="logo">${mascot(120)}</div><h1>رشيقة</h1><p class="slim">Slim</p><p class="mut">رفيقتك اليومية للأكل والرياضة والصحة</p>
+  <div class="card authc">
+    <p>كل وحدة بتدخل بحساب جوجل تبعها، وبياناتها بتضل محفوظة بحسابها وبترجعلها من أي جهاز.</p>
+    <button class="btn gg" data-act="google"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>الدخول بحساب جوجل</button>
     <p class="err" id="a-err">${esc(st.msg)}</p>
-    <button class="btn" type="submit">${{ in: 'دخول', up: 'اعملي حسابي', reset: 'ابعتيلي رابط' }[tab]}</button>
-  </form>
-  ${tab !== 'reset' ? `<div class="or"><i></i><span>أو</span><i></i></div><button class="btn gg" data-act="google"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>الدخول بحساب جوجل</button>` : ''}
-  <p class="new">${tab === 'in' ? `ما عندك حساب؟ <button class="link" data-act="authtab" data-t="up">اعملي حساب جديد</button>` : `<button class="link" data-act="authtab" data-t="in">رجوع لتسجيل الدخول</button>`}</p>
+    ${local ? `<p class="trial">هون ما في اتصال بالحسابات، فبتقدري تجربي التطبيق بس، والبيانات بتنحفظ على هاد الجهاز.</p><button class="btn ghost" data-act="trial">جربي بدون حساب</button>` : ''}
+  </div>
+  <p class="mut small">أول مرة بتدخلي بيتعمل حسابك لحاله.</p>
   </div>`;
 }
 
@@ -288,8 +284,7 @@ document.addEventListener('click', async e => {
   if (a === 'nav') { e.stopPropagation(); go(b.dataset.to); return; }
   if (a === 'menu') { overlay = drawer(); render(); return; }
   if (a === 'close') { overlay = ''; render(); return; }
-  if (a === 'authtab') { st.authTab = b.dataset.t; st.msg = ''; render(); return; }
-  if (a === 'showpw') { const i = $('#a-pass'); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'إظهار' : 'إخفاء'; return; }
+  if (a === 'trial') { try { await S.trial(); } catch (err) { st.msg = err.message; render(); } return; }
   if (a === 'google') { try { await S.google(); } catch (err) { st.msg = err.message; render(); } return; }
   if (a === 'goal') { st.draft.goal = b.dataset.g; render(); return; }
   if (a === 'step') { st.setupStep = +b.dataset.s; render(); return; }
@@ -325,18 +320,6 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
-  if (f.id === 'authf') {
-    const id = $('#a-id').value.trim(), pass = $('#a-pass')?.value || '', name = $('#a-name')?.value.trim();
-    st.msg = '';
-    try {
-      if (!id) throw new Error('اكتبي الإيميل أو اسم المستخدم');
-      if (st.authTab === 'reset') { await S.reset(id); st.msg = 'بعتنالك رابط على الإيميل لتغيير كلمة السر'; st.authTab = 'in'; render(); return; }
-      if (!pass) throw new Error('اكتبي كلمة السر');
-      if (st.authTab === 'up') { if (!name) throw new Error('اكتبي اسمك'); st.pendingName = name; await S.signUp(name, id, pass); }
-      else await S.signIn(id, pass);
-    } catch (err) { st.msg = err.message; const el = $('#a-err'); if (el) el.textContent = st.msg; }
-    return;
-  }
   if (f.id === 'bodyf') {
     const age = +$('#b-age').value, h = +$('#b-h').value, w = +$('#b-w').value, t = +$('#b-t').value || 0;
     if (!(age >= 12 && age <= 90 && h >= 120 && h <= 210 && w >= 30 && w <= 250)) { $('#b-err').textContent = 'تأكدي من العمر والطول والوزن'; return; }
