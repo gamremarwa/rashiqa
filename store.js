@@ -57,7 +57,12 @@
     async getProfile(uid) { return ls.get('p:' + uid, null); },
     async saveProfile(uid, p) { ls.set('p:' + uid, p); },
     async getDay(uid, key) { return ls.get('d:' + uid + ':' + key, null); },
-    async saveDay(uid, key, d) { ls.set('d:' + uid + ':' + key, d); }
+    async saveDay(uid, key, d) { ls.set('d:' + uid + ':' + key, d); },
+    // collections: measures, inbody, labs, journal, media
+    async list(uid, col) { const o = ls.get('c:' + uid + ':' + col, {}); return Object.keys(o).map(id => Object.assign({ id }, o[id])); },
+    async get(uid, col, id) { const o = ls.get('c:' + uid + ':' + col, {}); return o[id] ? Object.assign({ id }, o[id]) : null; },
+    async put(uid, col, id, data) { const o = ls.get('c:' + uid + ':' + col, {}); o[id] = data; try { localStorage.setItem('slim:c:' + uid + ':' + col, JSON.stringify(o)); } catch (e) { throw new Error('ما في مكان كافي على هاد الجهاز'); } },
+    async del(uid, col, id) { const o = ls.get('c:' + uid + ':' + col, {}); delete o[id]; ls.set('c:' + uid + ':' + col, o); }
   };
 
   // ---------- Firebase mode ----------
@@ -96,7 +101,11 @@
     async getProfile(uid) { const d = await this.db.doc('users/' + uid).get(); return d.exists ? d.data() : null; },
     async saveProfile(uid, p) { await this.db.doc('users/' + uid).set(p); },
     async getDay(uid, key) { const d = await this.db.doc(`users/${uid}/days/${key}`).get(); return d.exists ? d.data() : null; },
-    async saveDay(uid, key, d) { await this.db.doc(`users/${uid}/days/${key}`).set(d); }
+    async saveDay(uid, key, d) { await this.db.doc(`users/${uid}/days/${key}`).set(d); },
+    async list(uid, col) { const q = await this.db.collection(`users/${uid}/${col}`).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); },
+    async get(uid, col, id) { const d = await this.db.doc(`users/${uid}/${col}/${id}`).get(); return d.exists ? Object.assign({ id: d.id }, d.data()) : null; },
+    async put(uid, col, id, data) { await this.db.doc(`users/${uid}/${col}/${id}`).set(data); },
+    async del(uid, col, id) { await this.db.doc(`users/${uid}/${col}/${id}`).delete(); }
   };
 
   window.SlimStore = async function () {

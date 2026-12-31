@@ -193,6 +193,8 @@ function vMeal(mid) {
   ${cats}
   ${custom.length ? `<section class="cat"><div class="cath"><span class="cdot" style="background:#6B7560"></span><b>إشي تاني</b></div>${custom.map(it => `<div class="cx"><span>${esc(it.n)}</span><small>${fmt(it.k)} سعرة${it.p ? ' · ' + r1(it.p) + 'غ بروتين' : ''}</small><button data-act="delx" data-i="${list.indexOf(it)}" aria-label="احذفي">×</button></div>`).join('')}</section>` : ''}
   <button class="addlow" data-act="openadd">${ic('plus', 18)} مش لاقية أكلتك؟ ضيفيها</button>
+  ${(st.day.photos || []).filter(x => x.meal === m.id).length ? `<div class="thumbs mt">${st.day.photos.filter(x => x.meal === m.id).map(x => thumb(x.id) + `<button class="xb tdel" data-act="delphoto" data-id="${x.id}" aria-label="احذفي الصورة">×</button>`).join('')}</div>` : ''}
+  ${photoBtn('meal', 'صوري أكلتك (بتنحفظ بالأرشيف)')}
   <div class="card sum"><div><small>مجموع ${m.n}</small><b>${fmt(mt.k)} سعرة</b></div><div><small>بروتين</small><b>${r1(mt.p)}غ</b></div><div><small>كربوهيدرات</small><b>${r0(mt.c)}غ</b></div></div>
   <button class="btn" data-act="nav" data-to="meals">خلصت، رجوع للوجبات</button>
   </main>`;
@@ -302,15 +304,311 @@ function vCycle() {
   ${note}</main>${tabs('')}`;
 }
 
+
+// ---------- phase 2: shared helpers ----------
+const D2 = window.SLIM_DATA2;
+const C = {}, CL = {}, DC = {}, MC = {};
+const sortRows = rows => rows.sort((a, b) => ((a.date || '') + (a.at || 0)).localeCompare((b.date || '') + (b.at || 0), 'en'));
+function need(name) {
+  if (C[name]) return C[name];
+  if (!CL[name]) { CL[name] = 1; S.list(st.user.uid, name).then(x => { C[name] = sortRows(x); }).catch(() => { C[name] = []; }).finally(() => { CL[name] = 0; render(); }); }
+  return null;
+}
+function resetCaches() { for (const o of [C, CL, DC, MC]) for (const k in o) delete o[k]; }
+const loadingView = (t, sub) => `${top(t, sub)}<main class="pad scroll"><p class="mut center" style="margin-top:40px">لحظة، عم نجيب بياناتك…</p></main>${tabs('')}`;
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const dLabel = k => { const d = kd(k); return `${d.getDate()} ${D.months[d.getMonth()]}`; };
+function getDayCached(key) {
+  if (key === todayKey()) return st.day;
+  return key in DC ? DC[key] : undefined;
+}
+function needDays(keys) {
+  const miss = keys.filter(k => k !== todayKey() && !(k in DC));
+  if (!miss.length) return keys.map(getDayCached);
+  if (!CL['days:' + miss[0]]) { CL['days:' + miss[0]] = 1; Promise.all(miss.map(k => S.getDay(st.user.uid, k).then(d => { DC[k] = d ? normDay(d) : null; }).catch(() => { DC[k] = null; }))).finally(() => { delete CL['days:' + miss[0]]; render(); }); }
+  return null;
+}
+function normDay(d) { const x = Object.assign(emptyDay(), d || {}); x.meals = Object.assign(emptyDay().meals, x.meals || {}); x.workout = Object.assign({ done: [], extra: [] }, x.workout || {}); return x; }
+async function putMedia(type, data) { const id = newId('m'); await S.put(st.user.uid, 'media', id, { type, data, at: Date.now() }); MC[id] = data; return id; }
+function hydrateMedia() {
+  document.querySelectorAll('[data-mid]').forEach(el => {
+    const id = el.dataset.mid; if (!id || el.dataset.done) return; el.dataset.done = '1';
+    const set = v => { if (!v) return; if (el.tagName === 'AUDIO') el.src = v; else el.src = v; };
+    if (MC[id]) set(MC[id]); else S.get(st.user.uid, 'media', id).then(m => { if (m) { MC[id] = m.data; set(m.data); } }).catch(() => { });
+  });
+}
+async function fileToJpeg(file, max = 1000, q = 0.72) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const sc = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    let out = cv.toDataURL('image/jpeg', q); if (out.length > 700000) out = cv.toDataURL('image/jpeg', 0.5);
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+const photoBtn = (target, label) => `<label class="photob">${ic('cam', 18)}<span>${label}</span><input type="file" accept="image/*" data-photo="${target}" hidden></label>`;
+const thumb = id => `<img class="thumb" data-mid="${id}" data-act="viewimg" data-id="${id}" alt="صورة">`;
+function lineChart(pts, o = {}) {
+  if (!pts.length) return '';
+  const W = 320, H = o.h || 150, pl = 24, pr = 24, pt = 22, pb = 26;
+  const vs = pts.map(p => p.v).concat(o.band ? o.band.filter(x => x != null) : []).concat(o.extra ? [o.extra.v] : []);
+  let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 1e-6) { hi += 1; lo -= 1; } const pad = (hi - lo) * 0.15; lo -= pad; hi += pad;
+  const n = pts.length + (o.extra ? 1 : 0), X = i => n === 1 ? W / 2 : pl + i * (W - pl - pr) / (n - 1), Y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
+  const xs = i => W - X(i); // right to left for RTL
+  const band = o.band && o.band[0] != null && o.band[1] != null ? `<rect x="0" y="${Y(o.band[1]).toFixed(1)}" width="${W}" height="${Math.max(2, Y(o.band[0]) - Y(o.band[1])).toFixed(1)}" fill="#DFF3C4" opacity=".7"/>` : '';
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${xs(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
+  const dots = pts.map((p, i) => `<circle cx="${xs(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4.5" fill="var(--a)" stroke="#1F2A16" stroke-width="1.5"/><text x="${xs(i).toFixed(1)}" y="${(Y(p.v) - 9).toFixed(1)}" text-anchor="middle" class="chv">${r1(p.v)}</text>`).join('');
+  const labs = pts.map((p, i) => (pts.length <= 6 || i === 0 || i === pts.length - 1 || i % Math.ceil(pts.length / 5) === 0) ? `<text x="${xs(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="chl">${p.l}</text>` : '').join('');
+  const ex = o.extra ? (() => { const i = pts.length, x0 = xs(i - 1), y0 = Y(pts[i - 1].v), x1 = xs(i), y1 = Y(o.extra.v); return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} L${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="var(--d)" stroke-width="2.5" stroke-dasharray="5 5" fill="none"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="5" fill="#fff" stroke="var(--d)" stroke-width="2"/><text x="${x1.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="chl">${o.extra.l}</text>`; })() : '';
+  return `<svg class="lchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.label || 'رسم'}">${band}<path d="${path}" stroke="var(--d)" stroke-width="2.5" fill="none" stroke-linejoin="round"/>${ex}${dots}${labs}</svg>`;
+}
+const spark = (vals, color = 'var(--d)') => { if (vals.length < 2) return ''; const lo = Math.min(...vals), hi = Math.max(...vals) || 1, rg = hi - lo || 1; const pts = vals.map((v, i) => `${(70 - i * 70 / (vals.length - 1)).toFixed(1)},${(22 - (v - lo) / rg * 18).toFixed(1)}`).join(' '); return `<svg width="72" height="26" viewBox="0 0 72 26" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/></svg>`; };
+const delBtn = (act, id, label = 'احذفي') => `<button class="xb" data-act="${act}" data-id="${id}" aria-label="${label}">×</button>`;
+const healthNote = t => `<p class="mut small center">${t}</p>`;
+
+// ---------- اقترحيلي أكلة ----------
+function vSuggest() {
+  const p = st.profile, have = p.pantry || ['دجاج', 'كوسا', 'بندورة', 'لبن', 'بصل'], meal = st.sugMeal || (new Date().getHours() < 11 ? 'b' : new Date().getHours() < 17 ? 'l' : 'd');
+  const t = targets(p), tot = dayTotals(st.day), left = Math.max(0, t.kcal - tot.k), protLeft = Math.max(0, t.prot - tot.p);
+  const mealsLeft = D.meals.filter(m => !(st.day.meals[m.id] || []).length).length || 1;
+  const aim = left / mealsLeft;
+  let rs = D2.recipes.filter(r => r.m.includes(meal)).map(r => ({ r, sc: r.i.filter(x => have.includes(x)).length }));
+  if (have.length) rs = rs.filter(x => x.sc > 0);
+  rs.sort((a, b) => (b.sc / b.r.i.length) - (a.sc / a.r.i.length) || Math.abs(a.r.k - aim) - Math.abs(b.r.k - aim));
+  const seed = (st.sugSeed || 0) * 3, shown = rs.length ? [0, 1, 2].map(i => rs[(seed + i) % rs.length]).filter((x, i, a) => a.indexOf(x) === i) : [];
+  const mname = D.meals.find(m => m.id === meal).n;
+  return `${top('اقترحيلي أكلة', 'من المكونات اللي عندك')}<main class="pad scroll">
+  <div class="sec"><b>شو عندك بالبيت؟</b>${have.length ? `<button class="link" data-act="sugclear">امسحي الكل</button>` : ''}</div>
+  <div class="chips">${have.map(x => `<button class="chip on" data-act="sugrm" data-t="${esc(x)}">${esc(x)} ×</button>`).join('')}<button class="chip dash" data-act="sugadd">${st.sugAdd ? 'خلصت' : '+ زيدي'}</button></div>
+  ${st.sugAdd ? `<div class="chips ingall">${D2.ING.filter(x => !have.includes(x)).map(x => `<button class="chip" data-act="sugpick" data-t="${x}">${x}</button>`).join('')}</div>` : ''}
+  <div class="seg mt">${D.meals.map(x => `<button class="${x.id === meal ? 'on' : ''}" data-act="sugmeal" data-m="${x.id}">${x.n.replace('ال', '')}</button>`).join('')}</div>
+  <p class="mut small">ضايلك اليوم ${fmt(left)} سعرة و${r0(protLeft)}غ بروتين تقريبا</p>
+  ${shown.length ? shown.map(({ r }) => { const miss = r.i.filter(x => !have.includes(x)); return `<section class="card sug"><div class="sugh"><span class="sugi">${ic('food', 22)}</span><div class="grow"><b>${r.n}</b><small class="kc">${r.k} سعرة · ${r.p}غ بروتين · ${r.t} دقيقة</small></div></div><p class="small">${r.h}</p>${miss.length ? `<p class="mut small">ناقصك: ${miss.join('، ')}</p>` : ''}<button class="btn sm ghost" data-act="sugeat" data-n="${esc(r.n)}" data-k="${r.k}" data-p="${r.p}">أكلتها، سجليها بوجبة ${mname}</button></section>`; }).join('') : `<div class="card"><p class="mut center">ما لقيت أكلة لـ${mname} من هالمكونات. زيدي مكونات تانية أو غيري الوجبة.</p></div>`}
+  ${rs.length > 3 ? `<button class="btn ghost" data-act="sugmore">اقترحي غيرهم</button>` : ''}
+  ${healthNote('السعرات تقريبية حسب حصة وحدة.')}
+  </main>${tabs('meals')}`;
+}
+
+// ---------- القياسات والوزن ----------
+function forecast(rows, p) {
+  const ws = rows.filter(r => r.weight > 0); if (!ws.length) return null;
+  const cur = ws[ws.length - 1].weight, target = +p.target || 0; if (!target || Math.abs(target - cur) < 0.3) return { cur, done: !!target };
+  const dir = target < cur ? -1 : 1; let rate = null, src = 'plan';
+  if (ws.length >= 2) { const x0 = kd(ws[0].date); const xs = ws.map(r => dayDiff(x0, kd(r.date))), ys = ws.map(r => r.weight); const span = xs[xs.length - 1] - xs[0];
+    if (span >= 7) { const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length; let nu = 0, de = 0; xs.forEach((x, i) => { nu += (x - mx) * (ys[i] - my); de += (x - mx) ** 2; }); const sl = de ? nu / de : 0; if (sl * dir > 0.005) { rate = sl; src = 'real'; } } }
+  if (rate === null) rate = dir * ({ lose: 0.4, gain: 0.25, recomp: 0.2, maintain: 0 }[p.goal] || 0.3) / 7;
+  if (!rate) return { cur };
+  const days = Math.min(730, Math.ceil((target - cur) / rate)), when = addDays(new Date(), days);
+  const m1 = addDays(new Date(), 30), at1 = r1(cur + rate * 30);
+  return { cur, target, days, when, rate, src, m1, at1 };
+}
+function vMeasures() {
+  const rows = need('measures'); if (!rows) return loadingView('القياسات والوزن');
+  const p = st.profile, ws = rows.filter(r => r.weight > 0), cur = ws.length ? ws[ws.length - 1].weight : +p.weight, first = ws.length ? ws[0].weight : +p.weight;
+  const ch = r1(cur - first), fc = forecast(ws.length ? ws : [{ date: todayKey(), weight: +p.weight }], p);
+  const pts = ws.slice(-10).map(r => ({ l: `${kd(r.date).getDate()}/${kd(r.date).getMonth() + 1}`, v: r.weight }));
+  const mRows = rows.filter(r => D2.measureFields.some(f => r[f.k] > 0)), lastM = mRows[mRows.length - 1], prevM = mRows[mRows.length - 2];
+  const last = rows[rows.length - 1];
+  return `${top('القياسات والوزن', last ? 'آخر قياس: ' + dLabel(last.date) : 'سجلي أول قياس')}<main class="pad scroll">
+  <section class="card"><div class="mh"><div><small class="mut">الوزن الحالي</small><b class="big">${r1(cur)} كغ</b></div>${ws.length > 1 && ch ? `<span class="tag ${ch < 0 ? 'g' : 'o'}">${ch < 0 ? 'نزلتي' : 'زدتي'} ${Math.abs(ch)} كغ</span>` : ''}</div>
+  ${pts.length >= 2 ? lineChart(pts, { extra: fc && fc.days && fc.days < 400 ? { l: 'الهدف', v: fc.target } : null, label: 'الوزن مع الوقت' }) : `<p class="mut small">سجلي وزنك كل أسبوع، وبيطلعلك هون رسم لنزولك.</p>`}</section>
+  ${fc && fc.days ? `<section class="card fc"><small>إذا كملتي هيك</small><b>بتوصلي تقريبا ${fc.at1} كغ بـ${shortDate(fc.m1)}</b><small>وبتوصلي هدفك ${r1(fc.target)} كغ بحدود ${D.months[fc.when.getMonth()]} ${fc.when.getFullYear()}</small><small class="mut">${fc.src === 'real' ? 'محسوبة من قياساتك.' : 'محسوبة من خطتك، وبتصير أدق لما تسجلي وزنك كم أسبوع.'} تقديرية بس.</small></section>` : fc && fc.done ? `<section class="card fc"><b>وصلتي هدفك، يعطيكي العافية</b></section>` : ''}
+  ${lastM ? `<section class="card"><div class="mh"><b>القياسات</b><small class="mut">بالسنتيمتر · ${dLabel(lastM.date)}</small></div>${D2.measureFields.filter(f => lastM[f.k] > 0).map(f => { const d = prevM && prevM[f.k] > 0 ? r1(lastM[f.k] - prevM[f.k]) : null; return `<div class="mrow"><span>${f.n}</span><b>${r1(lastM[f.k])}</b>${d ? `<span class="tag ${d < 0 ? 'g' : 'o'}">${d > 0 ? '+' : ''}${d}</span>` : '<span></span>'}</div>`; }).join('')}</section>` : ''}
+  <details class="other" ${rows.length ? '' : 'open'}><summary>${ic('plus', 18)} سجلي وزن أو قياسات جديدة</summary>
+  <form id="measf" class="form"><div class="grid2"><label>التاريخ<input id="ms-d" type="date" value="${todayKey()}" max="${todayKey()}" required></label><label>الوزن (كغ)<input id="ms-w" type="number" inputmode="decimal" step="0.1" min="30" max="250"></label>
+  ${D2.measureFields.map(f => `<label>${f.n} (سم)<input id="ms-${f.k}" type="number" inputmode="decimal" step="0.1" min="10" max="250"></label>`).join('')}</div>
+  <p class="mut small">مش لازم تعبي الكل، حطي اللي قستيه بس. أحسن إشي تقيسي الصبح قبل الأكل.</p><button class="btn sm" type="submit">حفظ</button></form></details>
+  ${rows.length ? `<section class="card"><b>السجل</b>${rows.slice().reverse().slice(0, 20).map(r => `<div class="cx"><span>${dLabel(r.date)}</span><small>${[r.weight ? r1(r.weight) + ' كغ' : '', ...D2.measureFields.filter(f => r[f.k] > 0).map(f => f.n + ' ' + r1(r[f.k]))].filter(Boolean).join(' · ')}</small>${delBtn('delrow', 'measures:' + r.id)}</div>`).join('')}</section>` : ''}
+  </main>${tabs('')}`;
+}
+
+// ---------- الإنبادي ----------
+function ibTag(f, d, goal) {
+  if (!d) return '<span class="tag n">ثابت</span>';
+  let better = f.better; if (better === 'goal') better = goal === 'gain' ? 'up' : goal === 'maintain' ? '' : 'down';
+  if (!better) return `<span class="tag n">${d > 0 ? 'طلع' : 'نزل'}</span>`;
+  const good = (better === 'up') === (d > 0);
+  return `<span class="tag ${good ? 'g' : 'o'}">${good ? 'تحسن' : 'انتبهي'}</span>`;
+}
+function ibMeaning(a, b, goal) {
+  if (!b) return ['هاد أول إنبادي، وبالمرة الجاية بنقارنه فيه.'];
+  const out = [], dw = a.weight && b.weight ? a.weight - b.weight : null, dm = a.muscle && b.muscle ? a.muscle - b.muscle : null, df = a.fatKg && b.fatKg ? a.fatKg - b.fatKg : null, dp = a.fatPct && b.fatPct ? a.fatPct - b.fatPct : null;
+  if (dw !== null && dw < -0.3 && df !== null && df < 0 && (dm === null || dm > -0.3)) out.push('معظم النزول كان دهون مش عضل، وهاد أحسن إشي.');
+  else if (dw !== null && dw < -0.3 && dm !== null && dm <= -0.3) out.push('نزل شوي عضل مع الوزن. البروتين الكافي وتمارين المقاومة بيساعدوا تحافظي عليه.');
+  if (dm !== null && dm > 0.2) out.push('العضل زاد شوي، غالبا من تمارين المقاومة.');
+  if (dp !== null && dp > 0.5) out.push('نسبة الدهون طلعت شوي عن المرة الماضية. ارجعي للتشيك ليست والمشي اليومي.');
+  if (a.water && b.water && a.water < b.water - 0.3) out.push('مي الجسم نزلت شوي: زيدي كاستين مي باليوم وخففي الملح.');
+  if (!out.length) out.push('الأرقام قريبة من المرة الماضية، كملي على نفس الخطة.');
+  return out;
+}
+function vInbody() {
+  const rows = need('inbody'); if (!rows) return loadingView('الإنبادي');
+  const a = rows[rows.length - 1], b = rows[rows.length - 2], goal = st.profile.goal, pend = st.pend?.inbody;
+  const fp = rows.filter(r => r.fatPct > 0).slice(-6);
+  return `${top('الإنبادي', a ? (b ? dLabel(b.date) + ' مقابل ' + dLabel(a.date) : dLabel(a.date)) : 'سجلي أول قراءة')}<main class="pad scroll">
+  ${a ? `<section class="card"><b>آخر قراءة</b>${D2.inbodyFields.filter(f => a[f.k] > 0).map(f => { const d = b && b[f.k] > 0 ? r1(a[f.k] - b[f.k]) : null; return `<div class="mrow ibr"><span>${f.n}</span><b>${r1(a[f.k])} ${f.u}</b><small class="mut">${d !== null ? '← ' + r1(b[f.k]) + ' ' + f.u : ''}</small>${d !== null ? ibTag(f, d, goal) : '<span></span>'}</div>`; }).join('')}${a.photo ? `<div class="mt">${thumb(a.photo)}</div>` : ''}</section>
+  <section class="card yel"><b>شو يعني هاد؟</b>${ibMeaning(a, b, goal).map(x => `<p class="small">${x}</p>`).join('')}<p class="mut small">هاد تفسير عام للأرقام، وما بيغني عن رأي أخصائية التغذية.</p></section>
+  ${fp.length >= 2 ? `<section class="card"><b>نسبة الدهون آخر ${fp.length} قراءات</b><div class="bars">${fp.map(r => { const mx = Math.max(...fp.map(x => x.fatPct)), mn = Math.min(...fp.map(x => x.fatPct)) - 3; return `<div class="barc"><i style="height:${(18 + (r.fatPct - mn) / (mx - mn || 1) * 72).toFixed(0)}px"></i><b>${r1(r.fatPct)}</b><small>${D.months[kd(r.date).getMonth()]}</small></div>`; }).join('')}</div></section>` : ''}` : `<div class="card"><p class="mut">سجلي أرقام ورقة الإنبادي كل شهر، وبنقارنلك كل قراءة بالقراءة اللي قبلها.</p></div>`}
+  <details class="other" ${rows.length ? '' : 'open'}><summary>${ic('plus', 18)} سجلي قراءة إنبادي جديدة</summary>
+  <form id="ibf" class="form">${photoBtn('inbody', pend ? 'انضافت صورة الورقة' : 'صوري ورقة الإنبادي (اختياري)')}${pend ? thumb(pend) : ''}
+  <div class="grid2"><label>التاريخ<input id="ib-date" type="date" value="${todayKey()}" max="${todayKey()}" required></label>${D2.inbodyFields.map(f => `<label>${f.n}${f.u ? ' (' + f.u + ')' : ''}<input id="ib-${f.k}" type="number" inputmode="decimal" step="0.1" min="0" max="5000"></label>`).join('')}</div>
+  <p class="mut small">انسخي الأرقام من الورقة، وحطي اللي موجود بس.</p><button class="btn sm" type="submit">حفظ القراءة</button></form></details>
+  ${rows.length > 1 ? `<section class="card"><b>القراءات السابقة</b>${rows.slice().reverse().map(r => `<div class="cx"><span>${dLabel(r.date)} ${kd(r.date).getFullYear()}</span><small>${r.weight ? r1(r.weight) + ' كغ' : ''}${r.fatPct ? ' · دهون ' + r1(r.fatPct) + '%' : ''}</small>${r.photo ? `<button class="xb" data-act="viewimg" data-id="${r.photo}" aria-label="شوفي الصورة">${ic('cam', 14)}</button>` : ''}${delBtn('delrow', 'inbody:' + r.id)}</div>`).join('')}</section>` : ''}
+  </main>${tabs('')}`;
+}
+
+// ---------- الفحوصات ----------
+const labStatus = r => (r.lo == null || r.lo === '') && (r.hi == null || r.hi === '') ? ['n', 'محفوظ'] : (r.hi !== '' && r.hi != null && +r.value > +r.hi) ? ['o', 'أعلى من المدى'] : (r.lo !== '' && r.lo != null && +r.value < +r.lo) ? ['o', 'أقل من المدى'] : ['g', 'ضمن المدى'];
+function vLabs() {
+  const rows = need('labs'); if (!rows) return loadingView('الفحوصات الطبية');
+  const groups = {}; rows.forEach(r => (groups[r.test] ||= []).push(r));
+  const names = Object.keys(groups).sort((x, y) => groups[y][groups[y].length - 1].date.localeCompare(groups[x][groups[x].length - 1].date));
+  const sel = st.labSel && groups[st.labSel] ? st.labSel : null, pend = st.pend?.labs;
+  const note = healthNote('التطبيق بيرتب نتائجك وبيقارنها بالمدى الطبيعي اللي مكتوب على ورقة المختبر بس. القرار والعلاج عند الدكتور.');
+  if (sel) {
+    const g = groups[sel], l = g[g.length - 1], [c, s] = labStatus(l);
+    return `${top(esc(sel), g.length + ' فحوصات محفوظة', 'labs')}<main class="pad scroll">
+    <section class="card"><div class="mh"><div><small class="mut">آخر نتيجة · ${dLabel(l.date)}</small><b class="big">${esc(l.value)} <small>${esc(l.unit || '')}</small></b></div><span class="tag ${c}">${s}</span></div>
+    ${g.length >= 2 ? lineChart(g.slice(-8).map(r => ({ l: D.months[kd(r.date).getMonth()], v: +r.value })), { band: [l.lo === '' ? null : +l.lo, l.hi === '' ? null : +l.hi], label: 'النتائج مع الوقت' }) : ''}
+    ${l.lo !== '' || l.hi !== '' ? `<p class="mut small">المدى اللي كتبتيه: ${l.lo !== '' ? esc(l.lo) : '…'} لـ ${l.hi !== '' ? esc(l.hi) : '…'} ${esc(l.unit || '')}</p>` : ''}</section>
+    <section class="card"><b>كل النتائج</b>${g.slice().reverse().map(r => `<div class="cx"><span>${dLabel(r.date)} ${kd(r.date).getFullYear()}</span><small>${esc(r.value)} ${esc(r.unit || '')}${r.note ? ' · ' + esc(r.note) : ''}</small>${r.photo ? `<button class="xb" data-act="viewimg" data-id="${r.photo}" aria-label="شوفي الصورة">${ic('cam', 14)}</button>` : ''}${delBtn('delrow', 'labs:' + r.id)}</div>`).join('')}</section>
+    ${note}</main>${tabs('')}`;
+  }
+  return `${top('الفحوصات الطبية', rows.length ? names.length + ' فحوصات محفوظة' : 'سجلي نتائج فحوصاتك')}<main class="pad scroll">
+  <details class="other big" ${rows.length ? '' : 'open'}><summary>${ic('plus', 18)} أضيفي نتيجة فحص</summary>
+  <form id="labf" class="form">${photoBtn('labs', pend ? 'انضافت صورة الورقة' : 'صوري ورقة الفحص (اختياري)')}${pend ? thumb(pend) : ''}
+  <label>اسم الفحص<input id="lb-t" list="labnames" maxlength="40" required placeholder="مثلا فيتامين د"></label><datalist id="labnames">${D2.labTests.map(x => `<option value="${x.n}">`).join('')}${names.filter(n => !D2.labTests.some(x => x.n === n)).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+  <div class="grid2"><label>النتيجة<input id="lb-v" type="number" inputmode="decimal" step="any" required></label><label>الوحدة<input id="lb-u" maxlength="20" placeholder="مثلا نانوغرام/مل"></label>
+  <label>المدى الطبيعي من<input id="lb-lo" type="number" inputmode="decimal" step="any"></label><label>لـ<input id="lb-hi" type="number" inputmode="decimal" step="any"></label>
+  <label>تاريخ الفحص<input id="lb-d" type="date" value="${todayKey()}" max="${todayKey()}" required></label><label>ملاحظة (اختياري)<input id="lb-n" maxlength="60"></label></div>
+  <p class="mut small">المدى الطبيعي مكتوب على ورقة المختبر جنب النتيجة، انسخيه زي ما هو.</p><button class="btn sm" type="submit">حفظ</button></form></details>
+  ${names.length ? `<section class="card">${names.map(n => { const g = groups[n], l = g[g.length - 1], [c, s] = labStatus(l); return `<button class="labrow" data-act="labsel" data-t="${esc(n)}"><div class="grow"><b>${esc(n)}</b><small class="mut">آخر فحص: ${esc(l.value)} ${esc(l.unit || '')} · ${dLabel(l.date)}</small></div>${spark(g.map(r => +r.value), c === 'o' ? '#F07A3A' : 'var(--d)')}<span class="tag ${c}">${s}</span></button>`; }).join('')}</section>` : ''}
+  ${note}</main>${tabs('')}`;
+}
+
+// ---------- يومياتي ----------
+let rec = null;
+async function startRec() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast('التسجيل الصوتي مش مدعوم على هاد المتصفح'); return; }
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { toast('لازم تسمحي للمايك عشان تسجلي'); return; }
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+  const mr = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+  rec = { mr, chunks: [], t0: Date.now(), stream };
+  mr.ondataavailable = e => e.data.size && rec.chunks.push(e.data);
+  mr.onstop = () => { const blob = new Blob(rec.chunks, { type: mr.mimeType || 'audio/webm' }), dur = Math.round((Date.now() - rec.t0) / 1000); rec.stream.getTracks().forEach(t => t.stop()); clearInterval(rec.tick); clearTimeout(rec.cap);
+    const fr = new FileReader(); fr.onload = () => { rec = null; if (fr.result.length > 950000) { toast('التسجيل طويل كتير، خليه أقل من 3 دقايق'); render(); return; } st.jVoice = { data: fr.result, dur }; render(); }; fr.readAsDataURL(blob); };
+  mr.start(1000); rec.tick = setInterval(() => { const el = $('#rect'); if (el) el.textContent = mmss((Date.now() - rec.t0) / 1000); }, 500); rec.cap = setTimeout(() => rec && rec.mr.state === 'recording' && rec.mr.stop(), 180000);
+  render();
+}
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function vJournal() {
+  const rows = need('journal'); if (!rows) return loadingView('يومياتي');
+  const jm = st.jMood || 0, pend = st.pend?.journal, now = new Date();
+  return `${top('يومياتي', 'خاصة فيكي لحالك')}<main class="pad scroll">
+  <form id="jf" class="card jcard"><div class="mh"><div class="jfaces">${D.moods.map(m => `<button type="button" class="jf${jm === m.v ? ' on' : ''}" data-act="jmood" data-v="${m.v}" aria-label="${m.n}">${face(m.v, 26)}</button>`).join('')}</div><small class="mut">اليوم ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}</small></div>
+  <textarea id="j-t" rows="4" maxlength="2000" placeholder="اكتبي اللي ببالك…">${esc(st.jText || '')}</textarea>
+  ${rec ? `<div class="recbar"><span class="recdot"></span><span>عم يسجل</span><b id="rect">${mmss((Date.now() - rec.t0) / 1000)}</b><button type="button" class="btn sm dark" data-act="recstop">وقفي</button></div>` : st.jVoice ? `<div class="recbar done"><audio controls src="${st.jVoice.data}"></audio><button type="button" class="xb" data-act="recdel" aria-label="احذفي التسجيل">×</button></div>` : ''}
+  ${pend ? thumb(pend) : ''}
+  <div class="jact"><button type="button" class="mic" data-act="recstart" ${rec || st.jVoice ? 'disabled' : ''} aria-label="سجلي صوت">${ic('mic', 22)}</button>${photoBtn('journal', '')}<span class="grow"></span><button class="btn sm" type="submit">حفظ</button></div></form>
+  ${rows.length ? `<div class="sec"><b>كتبتي قبل</b></div>${rows.slice().reverse().slice(0, 40).map(r => { const d = new Date(r.at); return `<section class="card jentry"><div class="mh"><div><b>${D.dayNames[d.getDay()]} ${d.getDate()} ${D.months[d.getMonth()]}، ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</b>${r.mood ? `<small class="mut">${face(r.mood, 16)} ${D.moods[r.mood - 1].n}</small>` : ''}</div>${delBtn('delrow', 'journal:' + r.id)}</div>${r.text ? `<p class="small pre">${esc(r.text)}</p>` : ''}${r.voice ? `<audio controls data-mid="${r.voice}" preload="none"></audio>` : ''}${r.photo ? thumb(r.photo) : ''}</section>`; }).join('')}` : `<p class="mut center small">لسا ما كتبتي إشي. اكتبي أو سجلي صوت عن يومك.</p>`}
+  </main>${tabs('')}`;
+}
+
+// ---------- الأرشيف ----------
+function dayScore(d, date) {
+  if (!d) return null; const p = st.profile, t = targets(p);
+  const meals = D.meals.filter(m => (d.meals[m.id] || []).length).length, has = meals || d.water || d.steps || d.workout.done.length || d.workout.extra.length || (d.moods || []).length;
+  if (!has) return null;
+  const w = planToday(p, date), wk = planKey(p, date), wdone = wk === 'rest' || (w.ex.length && d.workout.done.length >= w.ex.length) || d.workout.extra.length > 0;
+  return (meals >= 3 ? 1 : 0) + (d.water >= t.water ? 1 : 0) + (d.steps >= t.steps ? 1 : 0) + (wdone ? 1 : 0);
+}
+const scoreCol = s => s == null ? '' : s >= 3 ? '#4E9A1F' : s === 2 ? '#E0B400' : '#F07A3A';
+function vArchive() {
+  const now = new Date(), y = st.arY ?? now.getFullYear(), m = st.arM ?? now.getMonth();
+  const n = new Date(y, m + 1, 0).getDate(), keys = []; for (let i = 1; i <= n; i++) { const k = todayKey(new Date(y, m, i)); if (k <= todayKey()) keys.push(k); }
+  const days = needDays(keys), jr = need('journal');
+  if (!days || !jr) return loadingView('الأرشيف');
+  const map = Object.fromEntries(keys.map((k, i) => [k, days[i]]));
+  const sel = st.arSel && st.arSel.startsWith(`${y}-${String(m + 1).padStart(2, '0')}`) ? st.arSel : (keys[keys.length - 1] || null);
+  const first = new Date(y, m, 1).getDay(), lead = (first + 1) % 7; // السبت أول الأسبوع
+  const hdr = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
+  const cells = []; for (let i = 0; i < lead; i++) cells.push('<span></span>');
+  for (let i = 1; i <= n; i++) { const k = todayKey(new Date(y, m, i)), sc = k in map ? dayScore(map[k], kd(k)) : null, fut = k > todayKey();
+    cells.push(`<button class="cday${k === sel ? ' on' : ''}${k === todayKey() ? ' tdy' : ''}" ${fut ? 'disabled' : `data-act="arsel" data-k="${k}"`}><b>${i}</b>${sc != null ? `<i style="background:${scoreCol(sc)}"></i>` : '<i></i>'}</button>`); }
+  const d = sel ? map[sel] : null, sd = sel ? kd(sel) : null;
+  let det = '';
+  if (sel) {
+    const dd = d || normDay({}), tot = dayTotals(dd), w = planToday(st.profile, sd), mins = (() => { const part = w.ex.length ? dd.workout.done.length / w.ex.length : 0; return r0(w.min * part) + dd.workout.extra.reduce((a, e) => a + (+e.min || 0), 0); })();
+    const mood = (dd.moods || [])[dd.moods.length - 1], js = jr.filter(r => todayKey(new Date(r.at)) === sel), ph = dd.photos || [];
+    const mealsTxt = D.meals.filter(x => (dd.meals[x.id] || []).length).length;
+    det = `<section class="card arday"><b>${D.dayNames[sd.getDay()]} ${sd.getDate()} ${D.months[sd.getMonth()]}</b>
+    ${ph.length ? `<div class="thumbs">${ph.map(x => thumb(x.id)).join('')}</div>` : ''}
+    <div class="arl">${ic('food', 18)}<span>${mealsTxt ? `${fmt(tot.k)} سعرة · ${mealsTxt === 1 ? 'وجبة وحدة' : mealsTxt + ' وجبات'}` : 'ما في أكل مسجل'}</span></div>
+    <div class="arl">${ic('gym', 18)}<span>${mins ? `${w.n} ${mins} دقيقة` : 'ما في رياضة مسجلة'}${dd.steps ? ' · ' + fmt(dd.steps) + ' خطوة' : ''}</span></div>
+    <div class="arl">${ic('drop', 18)}<span>${dd.water} كاسات مي</span></div>
+    ${mood ? `<div class="arl">${face(mood.v, 18)}<span>المود ${D.moods[mood.v - 1].n}</span></div>` : ''}
+    ${js.length ? `<button class="arl lnkrow" data-act="nav" data-to="journal">${ic('book', 18)}<span>${js.length === 1 ? 'يومية وحدة' : js.length + ' يوميات'}${js.some(r => r.voice) ? ' فيها تسجيل صوتي' : ''}</span></button>` : ''}
+    ${sel === todayKey() ? '' : `<p class="mut small">لتعدلي يوم قديم، سجلي من صفحات اليوم.</p>`}</section>`;
+  }
+  return `${top('الأرشيف', D.months[m] + ' ' + y)}<main class="pad scroll">
+  <section class="card"><div class="calh"><button class="ib sm" data-act="armon" data-d="-1" aria-label="الشهر اللي قبل">${ic('fwd', 18)}</button><b>${D.months[m]} ${y}</b><button class="ib sm" data-act="armon" data-d="1" aria-label="الشهر اللي بعد" ${y === now.getFullYear() && m === now.getMonth() ? 'disabled' : ''}>${ic('back', 18)}</button></div>
+  <div class="calg">${hdr.map(h => `<small>${h}</small>`).join('')}${cells.join('')}</div>
+  <div class="cleg"><span><i style="background:#4E9A1F"></i>يوم ملتزم</span><span><i style="background:#E0B400"></i>نص نص</span><span><i style="background:#F07A3A"></i>يوم خفيف</span></div></section>
+  ${det}</main>${tabs('')}`;
+}
+
+// ---------- التقرير الأسبوعي ----------
+function vReport() {
+  const today = new Date(), keys = []; for (let i = 6; i >= 0; i--) keys.push(todayKey(addDays(today, -i)));
+  const days = needDays(keys), ms = need('measures'); if (!days || !ms) return loadingView('التقرير الأسبوعي');
+  const p = st.profile, t = targets(p);
+  const rows = keys.map((k, i) => ({ k, date: kd(k), d: days[i] ? normDay(days[i]) : null }));
+  const food = rows.filter(r => r.d && D.meals.some(m => (r.d.meals[m.id] || []).length));
+  const avgK = food.length ? food.reduce((a, r) => a + dayTotals(r.d).k, 0) / food.length : 0;
+  const avgSteps = rows.reduce((a, r) => a + (r.d?.steps || 0), 0) / 7, avgWater = rows.reduce((a, r) => a + (r.d?.water || 0), 0) / 7;
+  const planned = rows.filter(r => planKey(p, r.date) !== 'rest'), wDone = planned.filter(r => { const w = planToday(p, r.date); return r.d && ((w.ex.length && r.d.workout.done.length >= w.ex.length) || r.d.workout.extra.length); }).length;
+  const kOk = food.filter(r => Math.abs(dayTotals(r.d).k - t.kcal) <= t.kcal * 0.15).length;
+  const wOk = rows.filter(r => r.d && r.d.water >= t.water).length, sOk = rows.filter(r => r.d && r.d.steps >= t.steps).length;
+  const score = Math.round((food.length / 7 * 2 + kOk / 7 * 2 + wOk / 7 * 2 + sOk / 7 * 2 + (planned.length ? wDone / planned.length : 1) * 2));
+  const wIn = ms.filter(r => r.weight > 0 && r.date >= keys[0]), wBefore = ms.filter(r => r.weight > 0 && r.date < keys[0]);
+  const wCh = wIn.length && (wBefore.length || wIn.length > 1) ? r1(wIn[wIn.length - 1].weight - (wBefore.length ? wBefore[wBefore.length - 1].weight : wIn[0].weight)) : null;
+  const good = [], bad = [];
+  if (wDone && planned.length && wDone >= planned.length - 1) good.push(`التزمتي بالتمارين ${wDone} من ${planned.length} أيام`);
+  if (wOk >= 5) good.push(`شربتي مي كفاية ${wOk} أيام`);
+  if (sOk >= 4) good.push(`وصلتي هدف الخطوات ${sOk} أيام`);
+  if (kOk >= 4) good.push(`أكلك كان قريب من هدف السعرات ${kOk} أيام`);
+  const bfP = food.filter(r => mealTotals(r.d.meals.b).p >= 15).length; if (bfP >= 4) good.push('الفطور كان فيه بروتين معظم الأيام');
+  const over = food.filter(r => dayTotals(r.d).k > t.kcal * 1.2); if (over.length) bad.push(`${over.length === 1 ? 'يوم ' + D.dayNames[over[0].date.getDay()] : over.length + ' أيام'} أكلتي أكثر من هدفك بشوي`);
+  if (wOk < 4) bad.push('المي كانت أقل من الهدف بمعظم الأيام');
+  if (sOk < 3) bad.push('الخطوات كانت قليلة، جربي مشي 10 دقايق بعد الأكل');
+  if (food.length < 5) bad.push(`سجلتي أكلك ${food.length} أيام بس من 7`);
+  if (planned.length && wDone < planned.length - 1) bad.push(`فاتك ${planned.length - wDone} تمارين من الخطة`);
+  const moods = rows.map(r => { const ms2 = r.d?.moods || []; return ms2.length ? Math.round(ms2.reduce((a, x) => a + x.v, 0) / ms2.length) : 0; });
+  const lowMoodHighK = rows.filter((r, i) => moods[i] && moods[i] <= 2 && r.d && dayTotals(r.d).k > t.kcal * 1.1).length;
+  return `${top('تقريرك الأسبوعي', `${dLabel(keys[0])} لـ ${dLabel(keys[6])}`)}<main class="pad scroll">
+  <section class="hero rep"><small>علامة الأسبوع</small><h2>${score} من 10</h2><p>${wCh !== null ? (wCh < 0 ? `نزلتي ${Math.abs(wCh)} كغ و` : wCh > 0 ? `زدتي ${wCh} كغ و` : 'وزنك ثابت و') : ''}التزمتي ${rows.filter(r => r.d && dayScore(r.d, r.date) >= 3).length} أيام من 7</p></section>
+  <div class="grid2"><div class="card"><small>معدل السعرات</small><b>${food.length ? fmt(avgK) : '—'} / يوم</b></div><div class="card"><small>التمارين</small><b>${wDone} من ${planned.length}</b></div><div class="card"><small>معدل الخطوات</small><b>${fmt(avgSteps)}</b></div><div class="card"><small>المي</small><b>${r1(avgWater)} كاسات</b></div></div>
+  ${good.length ? `<section class="card goodc"><b>${ic('check', 16)} شو فاد معك</b><ul>${good.map(x => `<li>${x}</li>`).join('')}</ul></section>` : ''}
+  ${bad.length ? `<section class="card badc"><b>${ic('bulb', 16)} شو ما فاد</b><ul>${bad.map(x => `<li>${x}</li>`).join('')}</ul></section>` : ''}
+  <section class="card"><b>مودك وأكلك</b>${lowMoodHighK ? `<p class="small">بالأيام اللي كان مودك فيها تعبان، أكلتي أكثر. جربي سناك بروتين أو مشي قصير بهيك أيام.</p>` : `<p class="mut small">سجلي مودك كل يوم وبنشوف إذا في علاقة بينه وبين أكلك.</p>`}
+  <div class="wkmood">${rows.map((r, i) => `<div>${moods[i] ? face(moods[i], 26) : '<span class="nomood"></span>'}<small>${['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'][r.date.getDay()]}</small></div>`).join('')}</div></section>
+  ${healthNote('الأرقام من اللي سجلتيه بالتطبيق، وكل ما سجلتي أكثر بيصير التقرير أدق.')}
+  </main>${tabs('')}`;
+}
+
 // ---------- drawer, mood sheet, install ----------
 const SOON = { measures: 'القياسات والوزن', inbody: 'الإنبادي الشهري', labs: 'الفحوصات الطبية', cycle: 'الدورة الشهرية', journal: 'يومياتي', archive: 'الأرشيف والتقويم', report: 'التقرير الأسبوعي', suggest: 'اقترحيلي أكلة' };
 function drawer() {
   const p = st.profile;
   return `<div class="dim" data-act="close"></div><aside class="drawer" role="dialog" aria-label="القائمة">
   <div class="dh"><span class="av lg">${esc((p.name || '؟')[0])}</span><div><b>${esc(p.name)}</b><small>هدفك: ${D.goals.find(g => g.id === p.goal)?.n || ''}${p.target ? ' · ' + esc(p.target) + ' كغ' : ''}</small></div></div>
-  ${[['home', 'home', 'الرئيسية'], ['checklist', 'check', 'تشيك ليست اليوم'], ['meals', 'food', 'الوجبات والأكل'], ['workout', 'gym', 'الرياضة والخطوات'], ['cycle', 'heart', 'الدورة الشهرية']].map(([v, i, t]) => `<button class="${st.view === v ? 'on' : ''}" data-act="nav" data-to="${v}">${ic(i, 20)}<span>${t}</span></button>`).join('')}
-  <div class="dsep"></div><small class="dl">جاي قريبا</small>
-  ${[['suggest', 'bulb'], ['measures', 'scale'], ['inbody', 'chart'], ['labs', 'flask'], ['journal', 'book'], ['archive', 'cal'], ['report', 'report']].map(([v, i]) => `<button class="soonb" data-act="nav" data-to="soon-${v}">${ic(i, 20)}<span>${SOON[v]}</span></button>`).join('')}
+  ${[['home', 'home', 'الرئيسية'], ['checklist', 'check', 'تشيك ليست اليوم'], ['meals', 'food', 'الوجبات والأكل'], ['workout', 'gym', 'الرياضة والخطوات'], ['suggest', 'bulb', 'اقترحيلي أكلة']].map(([v, i, t]) => `<button class="${st.view === v ? 'on' : ''}" data-act="nav" data-to="${v}">${ic(i, 20)}<span>${t}</span></button>`).join('')}
+  <div class="dsep"></div><small class="dl">صحتك</small>
+  ${[['measures', 'scale', 'القياسات والوزن'], ['inbody', 'chart', 'الإنبادي'], ['labs', 'flask', 'الفحوصات الطبية'], ['cycle', 'heart', 'الدورة الشهرية']].map(([v, i, t]) => `<button class="${st.view === v ? 'on' : ''}" data-act="nav" data-to="${v}">${ic(i, 20)}<span>${t}</span></button>`).join('')}
+  <div class="dsep"></div><small class="dl">يومك وأرشيفك</small>
+  ${[['journal', 'book', 'يومياتي'], ['archive', 'cal', 'الأرشيف والتقويم'], ['report', 'report', 'التقرير الأسبوعي']].map(([v, i, t]) => `<button class="${st.view === v ? 'on' : ''}" data-act="nav" data-to="${v}">${ic(i, 20)}<span>${t}</span></button>`).join('')}
   <div class="dsep"></div>
   <button data-act="nav" data-to="account">${ic('palette', 20)}<span>حسابي والثيم</span></button><button data-act="signout">${ic('logout', 20)}<span>تسجيل الخروج</span></button>
   </aside>`;
@@ -330,12 +628,13 @@ const installCard = () => standalone() ? '' : `<section class="card inst"><div c
 
 // ---------- render ----------
 let overlay = '';
+const VIEWS = { suggest: () => vSuggest(), measures: () => vMeasures(), inbody: () => vInbody(), labs: () => vLabs(), journal: () => vJournal(), archive: () => vArchive(), report: () => vReport() };
 function render() {
   const app = $('#app');
   if (!st.user) { app.innerHTML = vAuth(); return; }
   if (!st.profile || !st.profile.setup) { app.innerHTML = vSetup(); return; }
   const v = st.view;
-  app.innerHTML = (v === 'checklist' ? vChecklist() : v === 'meals' ? vMeals() : v.startsWith('meal-') ? vMeal(v.slice(5)) : v === 'workout' ? vWorkout() : v === 'account' ? vSettings() : v === 'cycle' ? vCycle() : v.startsWith('soon-') ? vSoon(SOON[v.slice(5)] || '') : vHome()) + overlay;
+  app.innerHTML = (v === 'checklist' ? vChecklist() : v === 'meals' ? vMeals() : v.startsWith('meal-') ? vMeal(v.slice(5)) : v === 'workout' ? vWorkout() : v === 'account' ? vSettings() : v === 'cycle' ? vCycle() : VIEWS[v] ? VIEWS[v]() : v.startsWith('soon-') && VIEWS[v.slice(5)] ? VIEWS[v.slice(5)]() : vHome()) + overlay; hydrateMedia();
 }
 function go(v) { overlay = ''; st.view = v; if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v); render(); const sc = document.querySelector('.scroll'); if (sc) sc.scrollTop = 0; }
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== st.view && st.profile?.setup) { st.view = h; overlay = ''; render(); } });
@@ -391,6 +690,22 @@ document.addEventListener('click', async e => {
     if (it) { it.q = Math.max(0, r1(it.q + d)); if (it.q <= 0) list.splice(list.indexOf(it), 1); } else { const f = findFood({ id }); const row = { id, q: 1 }; if (f && f.mine) row.cf = { n: f.n, u: f.u, k: f.k, p: f.p || 0 }; list.push(row); }
     saveDay(); const y = document.querySelector('.scroll')?.scrollTop; render(); const sc = document.querySelector('.scroll'); if (sc) sc.scrollTop = y; return;
   }
+  if (a === 'sugadd') { st.sugAdd = !st.sugAdd; render(); return; }
+  if (a === 'sugpick' || a === 'sugrm') { const t = b.dataset.t, h = st.profile.pantry || ['دجاج', 'كوسا', 'بندورة', 'لبن', 'بصل']; st.profile.pantry = a === 'sugpick' ? [...h, t] : h.filter(x => x !== t); st.sugSeed = 0; render(); saveProfile(); return; }
+  if (a === 'sugclear') { st.profile.pantry = []; st.sugAdd = true; render(); saveProfile(); return; }
+  if (a === 'sugmeal') { st.sugMeal = b.dataset.m; st.sugSeed = 0; render(); return; }
+  if (a === 'sugmore') { st.sugSeed = (st.sugSeed || 0) + 1; render(); return; }
+  if (a === 'sugeat') { const mid = st.sugMeal || (new Date().getHours() < 11 ? 'b' : new Date().getHours() < 17 ? 'l' : 'd'); st.day.meals[mid].push({ x: 1, n: b.dataset.n, k: +b.dataset.k, p: +b.dataset.p }); saveDay(); render(); toast('انسجلت بوجباتك'); return; }
+  if (a === 'labsel') { st.labSel = b.dataset.t; render(); document.querySelector('.scroll')?.scrollTo(0, 0); return; }
+  if (a === 'delrow') { const [col, id] = b.dataset.id.split(':'); if (!confirmDel()) return; const row = (C[col] || []).find(r => r.id === id); try { await S.del(st.user.uid, col, id); for (const mid of [row?.photo, row?.voice]) if (mid) S.del(st.user.uid, 'media', mid).catch(() => { }); C[col] = (C[col] || []).filter(r => r.id !== id); if (col === 'labs' && st.labSel && !C.labs.some(r => r.test === st.labSel)) st.labSel = null; render(); toast('انحذف'); } catch (e) { toast('ما انحذف، جربي كمان مرة'); } return; }
+  if (a === 'delphoto') { st.day.photos = (st.day.photos || []).filter(x => x.id !== b.dataset.id); saveDay(); S.del(st.user.uid, 'media', b.dataset.id).catch(() => { }); render(); return; }
+  if (a === 'viewimg') { const id = b.dataset.id; overlay = `<div class="dim" data-act="close"></div><div class="imgv" data-act="close"><img data-mid="${id}" alt="صورة"><small>اكبسي لتسكري</small></div>`; render(); return; }
+  if (a === 'jmood') { st.jText = $('#j-t')?.value || ''; st.jMood = st.jMood === +b.dataset.v ? 0 : +b.dataset.v; render(); return; }
+  if (a === 'recstart') { st.jText = $('#j-t')?.value || ''; await startRec(); return; }
+  if (a === 'recstop') { st.jText = $('#j-t')?.value || ''; if (rec && rec.mr.state === 'recording') rec.mr.stop(); return; }
+  if (a === 'recdel') { st.jText = $('#j-t')?.value || ''; st.jVoice = null; render(); return; }
+  if (a === 'arsel') { st.arSel = b.dataset.k; render(); return; }
+  if (a === 'armon') { const now = new Date(); let y = st.arY ?? now.getFullYear(), m = (st.arM ?? now.getMonth()) + +b.dataset.d; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } if (y > now.getFullYear() || (y === now.getFullYear() && m > now.getMonth())) return; st.arY = y; st.arM = m; st.arSel = null; render(); return; }
   if (a === 'cycleedit') { st.cycleEdit = !st.cycleEdit; render(); return; }
   if (a === 'csym') { const t = b.dataset.t, x = st.day.cycleSym || []; st.day.cycleSym = x.includes(t) ? x.filter(y => y !== t) : [...x, t]; saveDay(); render(); return; }
   if (a === 'cstart') { const c = st.profile.cycle ||= {}; c.starts = [...new Set([...(c.starts || []), todayKey()])].sort(); await saveProfile(); render(); toast('انسجل أول يوم دورة'); return; }
@@ -406,6 +721,18 @@ document.addEventListener('click', async e => {
   if (a === 'hideinstall') { st.profile.hideInstall = true; saveProfile(); render(); return; }
 });
 
+const confirmDel = () => { const ok = confirmDel.armed === true; if (!ok) { confirmDel.armed = true; toast('اكبسي × كمان مرة لتحذفي'); clearTimeout(confirmDel.t); confirmDel.t = setTimeout(() => confirmDel.armed = false, 3000); } else confirmDel.armed = false; return ok; };
+document.addEventListener('change', async e => {
+  const inp = e.target; if (!inp.dataset || !inp.dataset.photo || !inp.files || !inp.files[0]) return;
+  const tg = inp.dataset.photo; if (tg === 'journal') st.jText = $('#j-t')?.value || '';
+  toast('عم تنحفظ الصورة…');
+  try { const data = await fileToJpeg(inp.files[0]); const id = await putMedia('image', data);
+    if (tg === 'meal') { const mid = st.view.slice(5); (st.day.photos ||= []).push({ id, meal: mid, at: Date.now() }); saveDay(); toast('انحفظت الصورة'); }
+    else { (st.pend ||= {})[tg] = id; toast('انضافت الصورة'); }
+    render();
+  } catch (err) { toast('ما انحفظت الصورة، جربي وحدة أصغر'); }
+});
+
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
   if (f.id === 'bodyf') {
@@ -418,6 +745,38 @@ document.addEventListener('submit', async e => {
     await saveProfile(); render(); toast('انحفظت التعديلات'); return;
   }
   if (f.id === 'taskf') { const n = $('#t-n').value.trim(); if (!n) return; (st.profile.customTasks ||= []).push({ id: Date.now(), n }); await saveProfile(); render(); return; }
+  if (f.id === 'measf') {
+    const r = { date: $('#ms-d').value, at: Date.now() }, w = +$('#ms-w').value; if (w >= 30 && w <= 250) r.weight = w;
+    D2.measureFields.forEach(x => { const v = +$('#ms-' + x.k).value; if (v > 0) r[x.k] = v; });
+    if (!r.date || Object.keys(r).length <= 2) { toast('حطي الوزن أو قياس واحد على الأقل'); return; }
+    const id = newId('w'); try { await S.put(st.user.uid, 'measures', id, r); } catch (err) { toast(err.message || 'ما انحفظ'); return; }
+    C.measures = sortRows([...(C.measures || []), Object.assign({ id }, r)]);
+    const lw = C.measures.filter(x => x.weight > 0).pop(); if (lw && lw.weight !== st.profile.weight) { st.profile.weight = lw.weight; saveProfile(); }
+    render(); toast('انحفظ القياس'); return;
+  }
+  if (f.id === 'ibf') {
+    const r = { date: $('#ib-date').value, at: Date.now() }; D2.inbodyFields.forEach(x => { const v = +$('#ib-' + x.k).value; if (v > 0) r[x.k] = v; });
+    if (st.pend?.inbody) r.photo = st.pend.inbody;
+    if (Object.keys(r).length <= 2 && !r.photo) { toast('حطي رقم واحد على الأقل'); return; }
+    const id = newId('i'); try { await S.put(st.user.uid, 'inbody', id, r); } catch (err) { toast(err.message || 'ما انحفظ'); return; }
+    C.inbody = sortRows([...(C.inbody || []), Object.assign({ id }, r)]); st.pend.inbody = null; render(); toast('انحفظت القراءة'); return;
+  }
+  if (f.id === 'labf') {
+    const r = { date: $('#lb-d').value, at: Date.now(), test: $('#lb-t').value.trim(), value: +$('#lb-v').value, unit: $('#lb-u').value.trim(), lo: $('#lb-lo').value === '' ? '' : +$('#lb-lo').value, hi: $('#lb-hi').value === '' ? '' : +$('#lb-hi').value, note: $('#lb-n').value.trim() };
+    if (!r.test || $('#lb-v').value === '') return; if (!r.unit) r.unit = (D2.labTests.find(x => x.n === r.test) || {}).u || '';
+    if (st.pend?.labs) r.photo = st.pend.labs;
+    const id = newId('l'); try { await S.put(st.user.uid, 'labs', id, r); } catch (err) { toast(err.message || 'ما انحفظ'); return; }
+    C.labs = sortRows([...(C.labs || []), Object.assign({ id }, r)]); st.pend.labs = null; render(); toast('انحفظت النتيجة'); return;
+  }
+  if (f.id === 'jf') {
+    const text = $('#j-t').value.trim(); if (rec) { toast('وقفي التسجيل أول'); return; }
+    if (!text && !st.jVoice && !st.pend?.journal) { toast('اكتبي إشي أو سجلي صوت'); return; }
+    const r = { at: Date.now(), date: todayKey(), text, mood: st.jMood || 0 };
+    try { if (st.jVoice) { r.voice = await putMedia('audio', st.jVoice.data); r.dur = st.jVoice.dur; } if (st.pend?.journal) r.photo = st.pend.journal;
+      const id = newId('j'); await S.put(st.user.uid, 'journal', id, r); C.journal = sortRows([...(C.journal || []), Object.assign({ id }, r)]); }
+    catch (err) { toast(err.message || 'ما انحفظ، جربي كمان مرة'); return; }
+    st.jText = ''; st.jVoice = null; st.jMood = 0; st.pend.journal = null; render(); toast('انحفظت يومياتك'); return;
+  }
   if (f.id === 'cyclef') {
     const d = $('#cy-d').value, l = +$('#cy-l').value, pr = +$('#cy-p').value; if (!d || !(l >= 18 && l <= 50) || !(pr >= 1 && pr <= 10)) return;
     const c = st.profile.cycle ||= {}; c.len = l; c.per = pr; const old = (c.starts || []).filter(k => k < d);
@@ -448,7 +807,7 @@ document.addEventListener('visibilitychange', async () => { if (!document.hidden
   $('#app').innerHTML = `<div class="boot">${mascot(110)}<p>رشيقة</p></div>`;
   S = await window.SlimStore();
   S.onAuth(async u => {
-    st.user = u; overlay = '';
+    st.user = u; overlay = ''; resetCaches(); st.pend = {};
     if (!u) { st.profile = null; applyTheme('lemon'); render(); return; }
     try { st.profile = await S.getProfile(u.uid); } catch (e) { st.profile = null; }
     if (!st.profile || !st.profile.setup) { st.draft = { name: u.name || st.pendingName || (u.email || '').split('@')[0], goal: '', theme: 'lemon', activity: 1.375 }; st.setupStep = 0; applyTheme('lemon'); render(); return; }
