@@ -115,3 +115,17 @@ h2{font-size:22px;margin:0;line-height:1.3;font-weight:800}
 #toast{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) translateY(20px);background:#1F2A16;color:#FFE45C;padding:10px 18px;border-radius:14px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:30;max-width:90vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.cath .lnk{margin-inline-start:auto;font-size:12.5px;font-weight:700;color:var(--d);padding:4px 8px}
+.fodel{width:26px;height:26px;border-radius:50%;background:#F6D5D5;color:#8A1C1C;font-weight:900;margin-inline-start:-4px}
+.mcs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.mc{display:inline-flex;align-items:center;gap:5px;background:var(--s);border-radius:16px;padding:5px 10px;font-size:13px;font-weight:700}.mc input{accent-color:var(--d);width:16px;height:16px}
+.lab{font-size:13px;font-weight:700;margin-top:6px}
+.addlow{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:2px dashed var(--mut);border-radius:14px;padding:10px;margin-top:14px;font-weight:700;color:var(--mut);background:none}
+#addmine{margin-top:10px}
+
+.cwrap{display:flex;justify-content:center;margin-top:6px}.cring{width:min(78vw,300px);height:auto}
+.cr1{font-size:17px;fill:var(--mut);font-weight:600}.cr2{font-size:46px;font-weight:900;fill:var(--ink,#1F2A16)}.cr3{font-size:15px;fill:var(--mut)}
+.cleg{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;font-size:12.5px;font-weight:700;margin:4px 0 4px}.cleg span{display:inline-flex;align-items:center;gap:5px}.cleg i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.cst .card small,.card>small{color:var(--mut);font-size:12px;display:block}.cst .card b,.card>small+b{font-size:15px;display:block;margin-top:3px}
+.ctip{display:flex;gap:10px;align-items:flex-start;background:#FFE6EE;color:#3A2230;border-radius:16px;padding:12px 14px;margin-top:12px}.ctip p{margin:0;font-size:13.5px;line-height:1.6}
+.mh .lnk{font-size:12.5px;font-weight:700;color:var(--d);padding:4px 8px}

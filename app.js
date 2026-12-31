@@ -10,6 +10,10 @@ const dateLine = (d = new Date()) => `${D.dayNames[d.getDay()]} ${d.getDate()} $
 const period = (h = new Date().getHours()) => h < 12 ? 'الصبح' : h < 18 ? 'العصر' : 'الليل';
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير' : h < 18 ? 'نهارك سعيد' : 'مسا الخير'; };
 const foodById = Object.fromEntries(D.foods.map(f => [f.id, f]));
+const myFoods = () => (st.profile && st.profile.customFoods) || [];
+const findFood = it => foodById[it.id] || myFoods().find(f => f.id === it.id) || it.cf || null;
+const foodName = it => it.x ? esc(it.n) : `${esc(findFood(it)?.n || '')}${it.q !== 1 ? ' ×' + r1(it.q) : ''}`;
+const stepOf = f => (f.mine || ['carbs', 'dish'].includes(f.cat) || /نص|100غ/.test(f.u)) ? (f.mine ? 1 : 0.5) : 1;
 
 let S = null;            // store backend
 const st = { user: null, profile: null, day: null, key: todayKey(), view: 'home', setupStep: 0, draft: null, mealTab: null, msg: '' };
@@ -28,8 +32,8 @@ function targets(p) {
 function emptyDay() { return { meals: { b: [], s: [], l: [], d: [] }, water: 0, steps: 0, workout: { done: [], extra: [] }, moods: [], checks: {} }; }
 function itemNut(it) {
   if (it.x) return { k: +it.k || 0, p: +it.p || 0, c: 0, f: 0 };
-  const f = foodById[it.id]; if (!f) return { k: 0, p: 0, c: 0, f: 0 };
-  return { k: f.k * it.q, p: f.p * it.q, c: f.c * it.q, f: f.f * it.q };
+  const f = findFood(it); if (!f) return { k: 0, p: 0, c: 0, f: 0 };
+  return { k: (+f.k || 0) * it.q, p: (+f.p || 0) * it.q, c: (+f.c || 0) * it.q, f: (+f.f || 0) * it.q };
 }
 function mealTotals(list) { return list.reduce((a, it) => { const n = itemNut(it); a.k += n.k; a.p += n.p; a.c += n.c; a.f += n.f; return a; }, { k: 0, p: 0, c: 0, f: 0 }); }
 function dayTotals(day) { return D.meals.reduce((a, m) => { const t = mealTotals(day.meals[m.id] || []); for (const k in a) a[k] += t[k]; return a; }, { k: 0, p: 0, c: 0, f: 0 }); }
@@ -131,7 +135,7 @@ function vHome() {
   const tip = { lose: 'فطور فيه بروتين بيخليكي تجوعي أقل لآخر النهار', gain: 'زيدي سناك بين الوجبات، مثلا لبن مع تمر', recomp: 'خلي بكل وجبة مصدر بروتين', maintain: 'حافظي على المي والمشي اليومي' }[p.goal];
   return `${top(`${greet()} يا ${esc(p.name)}`, dateLine())}<main class="pad scroll">
   ${installBanner()}
-  <div class="pills">${lastMood ? `<button class="pill" data-act="mood">${face(lastMood.v, 18)} مودك: ${D.moods[lastMood.v - 1].n}</button>` : `<button class="pill" data-act="mood">${ic('smile', 14)} سجلي مودك</button>`}<span class="pill">${ic('flame', 14)} ${fmt(tot.k)} من ${fmt(t.kcal)} سعرة</span></div>
+  <div class="pills">${lastMood ? `<button class="pill" data-act="mood">${face(lastMood.v, 18)} مودك: ${D.moods[lastMood.v - 1].n}</button>` : `<button class="pill" data-act="mood">${ic('smile', 14)} سجلي مودك</button>`}<span class="pill">${ic('flame', 14)} ${fmt(tot.k)} من ${fmt(t.kcal)} سعرة</span>${(() => { const ci = p.cycle && cycleInfo(p.cycle); return ci ? `<button class="pill" data-act="nav" data-to="cycle">${ic('heart', 14)} ${ci.phase === 'period' ? 'يوم ' + ci.cd + ' من الدورة' : ci.toNext > 0 ? 'الدورة بعد ' + ci.toNext + ' يوم' : ci.toNext === 0 ? 'الدورة متوقعة اليوم' : 'الدورة متأخرة'}</button>` : ''; })()}</div>
   <section class="hero"><small>أهم إشي اليوم</small><h2>${wk === 'rest' ? 'يوم راحة' : 'يوم ' + w.n}</h2><p>${w.min ? `${w.min} دقيقة: ${w.d}` : w.d}</p><div class="hr">${wk === 'rest' ? '' : `<button class="btn sm dark" data-act="nav" data-to="workout">ابدئي التمرين</button>`}<span>${tip}</span></div></section>
   <div class="rings">
     <button class="rc" data-act="water">${ring(day.water / t.water, '#3FA9F5', 'drop')}<b>${day.water} / ${t.water}</b><small>كاسات مي · اكبسي لتزيدي</small></button>
@@ -158,7 +162,7 @@ function vMeals() {
   const p = st.profile, day = st.day, t = targets(p), tot = dayTotals(day);
   return `${top('وجبات اليوم', dateLine())}<main class="pad scroll">
   <div class="card tot"><div class="kbig"><b>${fmt(tot.k)}</b><small>سعرة من ${fmt(t.kcal)}</small></div><div class="macros">${bar('بروتين', tot.p, t.prot, 'var(--d)', 'غ')}${bar('كربوهيدرات', tot.c, t.carbs, '#E0B400', 'غ')}${bar('دهون', tot.f, t.fat, '#F07A3A', 'غ')}</div></div>
-  ${D.meals.map(m => { const list = day.meals[m.id], mt = mealTotals(list); const names = list.map(it => it.x ? esc(it.n) : `${foodById[it.id]?.n || ''} ${it.q !== 1 ? '×' + r1(it.q) : ''}`).join('، ');
+  ${D.meals.map(m => { const list = day.meals[m.id], mt = mealTotals(list); const names = list.map(foodName).join('، ');
     return `<section class="meal${list.length ? '' : ' empty'}"><div class="mh"><div><b>${m.n}</b><small>${m.t}</small></div><span class="kc">${list.length ? fmt(mt.k) + ' سعرة' : 'لسا ما سجلتي'}</span></div>${list.length ? `<p>${names}</p>` : ''}<div class="ma"><button class="btn sm ${list.length ? 'ghost' : ''}" data-act="nav" data-to="meal-${m.id}">${list.length ? 'تعديل' : 'اختاري شو أكلتي'}</button></div></section>`; }).join('')}
   <p class="mut small center">السعرات تقريبية، للمتابعة العامة.</p>
   </main>${tabs('meals')}`;
@@ -167,17 +171,28 @@ function vMeals() {
 function vMeal(mid) {
   const m = D.meals.find(x => x.id === mid) || D.meals[0], list = st.day.meals[m.id], mt = mealTotals(list);
   const q = id => list.find(it => it.id === id)?.q || 0;
+  const chip = f => { const n = q(f.id), st1 = stepOf(f), nm = esc(f.n), un = esc(f.u);
+    if (n) return `<span class="fo on"><button data-act="qty" data-id="${f.id}" data-d="-${st1}" aria-label="قللي ${nm}">−</button><span>${nm}</span><b>${r1(n)} ${un}</b><button data-act="qty" data-id="${f.id}" data-d="${st1}" aria-label="زيدي ${nm}">+</button></span>`;
+    return `<button class="fo" data-act="qty" data-id="${f.id}" data-d="1"><i>+</i><span>${nm}</span><small>${fmt(f.k)} · ${un}</small></button>${st.editMine && f.mine ? `<button class="fodel" data-act="delmine" data-id="${f.id}" aria-label="احذفي ${nm} من أكلاتي">×</button>` : ''}`; };
+  const mine = myFoods().filter(f => (f.m || 'bsld').includes(m.id));
+  const mineSec = mine.length ? `<section class="cat"><div class="cath"><span class="cdot" style="background:var(--d)"></span><b>أكلاتي</b><button class="lnk" data-act="editmine">${st.editMine ? 'خلصت' : 'تعديل'}</button></div><div class="fos">${mine.map(chip).join('')}</div></section>` : '';
   const cats = D.cats.map(c => { const fs = D.foods.filter(f => f.cat === c.id && f.m.includes(m.id)); if (!fs.length) return '';
-    return `<section class="cat"><div class="cath"><span class="cdot" style="background:${c.c}"></span><b>${c.n}</b></div><div class="fos">${fs.map(f => { const n = q(f.id);
-      return n ? `<span class="fo on"><button data-act="qty" data-id="${f.id}" data-d="-0.5" aria-label="قللي ${f.n}">−</button><span>${f.n}</span><b>${r1(n)} ${f.u}</b><button data-act="qty" data-id="${f.id}" data-d="0.5" aria-label="زيدي ${f.n}">+</button></span>`
-        : `<button class="fo" data-act="qty" data-id="${f.id}" data-d="1"><i>+</i><span>${f.n}</span><small>${f.k} · ${f.u}</small></button>`; }).join('')}</div></section>`; }).join('');
+    return `<section class="cat"><div class="cath"><span class="cdot" style="background:${c.c}"></span><b>${c.n}</b></div><div class="fos">${fs.map(chip).join('')}</div></section>`; }).join('');
   const custom = list.filter(it => it.x);
+  const mealChecks = D.meals.map(x => `<label class="mc"><input type="checkbox" name="cm" value="${x.id}" ${x.id === m.id ? 'checked' : ''}><span>${x.n.replace('ال', '')}</span></label>`).join('');
   return `${top('شو أكلتي؟', 'اختاري من الخيارات', 'meals')}<main class="pad scroll nt">
   <div class="seg">${D.meals.map(x => `<button class="${x.id === m.id ? 'on' : ''}" data-act="nav" data-to="meal-${x.id}">${x.n.replace('ال', '')}</button>`).join('')}</div>
+  <details class="other" id="addmine"${st.openAdd ? ' open' : ''}><summary>${ic('plus', 18)} ضيفي أكلة من عندك (مثلا كوب شاي)</summary>
+  <form id="minef" class="form"><label>اسم الأكلة<input id="c-n" maxlength="40" required placeholder="مثلا كوب شاي بحليب"></label>
+  <div class="grid2"><label>الوحدة<input id="c-u" maxlength="20" required placeholder="كوب، حبة، صحن" value="كوب"></label><label>سعرات الوحدة<input id="c-k" type="number" inputmode="numeric" min="0" max="3000" required placeholder="مثلا 60"></label></div>
+  <label>بروتين بالوحدة (غ) اختياري<input id="c-p" type="number" inputmode="decimal" min="0" max="200"></label>
+  <div class="lab">تطلع بأي وجبة؟</div><div class="mcs">${mealChecks}</div>
+  <p class="mut small">بتنحفظ بـ «أكلاتي» وبتلاقيها كل يوم، وبتزيدي وبتقللي الكمية بـ + و −.</p>
+  <button class="btn sm" type="submit">ضيفيها</button></form></details>
+  ${mineSec}
   ${cats}
-  ${custom.length ? `<section class="cat"><div class="cath"><span class="cdot" style="background:#6B7560"></span><b>إشي تاني</b></div>${custom.map((it, i) => `<div class="cx"><span>${esc(it.n)}</span><small>${fmt(it.k)} سعرة${it.p ? ' · ' + r1(it.p) + 'غ بروتين' : ''}</small><button data-act="delx" data-i="${list.indexOf(it)}" aria-label="احذفي">×</button></div>`).join('')}</section>` : ''}
-  <details class="other"><summary>${ic('plus', 18)} إشي تاني مش موجود؟ اكتبيه هون</summary>
-  <form id="otherf" class="form"><label>شو أكلتي؟<input id="o-n" maxlength="50" required placeholder="مثلا ساندويشة فلافل"></label><div class="grid2"><label>السعرات تقريبا<input id="o-k" type="number" inputmode="numeric" min="0" max="3000" required></label><label>بروتين (غ) اختياري<input id="o-p" type="number" inputmode="decimal" min="0" max="200"></label></div><button class="btn sm" type="submit">زيدي</button></form></details>
+  ${custom.length ? `<section class="cat"><div class="cath"><span class="cdot" style="background:#6B7560"></span><b>إشي تاني</b></div>${custom.map(it => `<div class="cx"><span>${esc(it.n)}</span><small>${fmt(it.k)} سعرة${it.p ? ' · ' + r1(it.p) + 'غ بروتين' : ''}</small><button data-act="delx" data-i="${list.indexOf(it)}" aria-label="احذفي">×</button></div>`).join('')}</section>` : ''}
+  <button class="addlow" data-act="openadd">${ic('plus', 18)} مش لاقية أكلتك؟ ضيفيها</button>
   <div class="card sum"><div><small>مجموع ${m.n}</small><b>${fmt(mt.k)} سعرة</b></div><div><small>بروتين</small><b>${r1(mt.p)}غ</b></div><div><small>كربوهيدرات</small><b>${r0(mt.c)}غ</b></div></div>
   <button class="btn" data-act="nav" data-to="meals">خلصت، رجوع للوجبات</button>
   </main>`;
@@ -222,15 +237,80 @@ function vSoon(name) {
   return `${top(name, 'جاي بالمرحلة الجاية')}<main class="pad scroll"><div class="soon">${mascot(110)}<h2>${name}</h2><p>هاد القسم جاي بالمرحلة الجاية من بناء رشيقة.</p><button class="btn" data-act="nav" data-to="home">رجوع للرئيسية</button></div></main>${tabs('')}`;
 }
 
+
+// ---------- cycle (الدورة الشهرية) ----------
+const kd = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const dayDiff = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const shortDate = d => `${d.getDate()} ${D.months[d.getMonth()]}`;
+const SYMS = ['تقلصات', 'انتفاخ', 'صداع', 'حب شباب', 'وجع ظهر', 'جوع زيادة', 'تعب', 'عصبية', 'طاقة عالية', 'عادي'];
+function cycleInfo(c, today = new Date()) {
+  const starts = [...(c.starts || [])].sort(); if (!starts.length) return null;
+  const gaps = []; for (let i = 1; i < starts.length; i++) { const g = dayDiff(kd(starts[i - 1]), kd(starts[i])); if (g >= 18 && g <= 50) gaps.push(g); }
+  const recent = gaps.slice(-6), len = recent.length ? r0(recent.reduce((a, b) => a + b, 0) / recent.length) : (+c.len || 28);
+  const per = +c.per || 5, last = kd(starts[starts.length - 1]), cd = dayDiff(last, today) + 1;
+  const next = addDays(last, len), toNext = dayDiff(today, next), ovu = len - 14;
+  let phase = 'mid';
+  if (cd <= per) phase = 'period'; else if (cd >= ovu - 4 && cd <= ovu + 1) phase = 'fertile'; else if (cd > len - 7 && cd <= len) phase = 'pms'; else if (cd > len) phase = 'late'; else if (cd < ovu - 4) phase = 'follicular'; else phase = 'luteal';
+  return { starts, len, per, last, cd, next, toNext, ovu, phase, fromAvg: recent.length };
+}
+const PHASE = {
+  period: ['أيام الدورة', 'ريحي حالك، المشي والتمطيط الخفيف بيساعدوا على التقلصات. اشربي مي ودفّي بطنك.'],
+  follicular: ['بعد الدورة', 'الطاقة بترجع تعلى بهالأيام، وقت منيح للتمارين الأقوى.'],
+  fertile: ['الإباضة المتوقعة', 'بهالأيام الطاقة غالبا عالية، وقت ممتاز لتمارين القوة.'],
+  luteal: ['النص التاني من الدورة', 'ممكن يزيد الجوع شوي، خلي السناك بروتين أو فاكهة.'],
+  pms: ['قبل الدورة', 'بأسبوع ما قبل الدورة ممكن يطلع الوزن 1 لـ 2 كغ مي، فما تقلقي. قللي الملح والسكر.'],
+  late: ['الدورة متأخرة', 'التأخير البسيط بيصير من التوتر أو قلة النوم. إذا تأخرت كتير أو تكرر، استشيري دكتورة.']
+};
+function vCycle() {
+  const c = st.profile.cycle || {}, info = cycleInfo(c), sym = st.day.cycleSym || [];
+  const head = top('الدورة الشهرية', 'خاصة بحسابك وما حدا بيشوفها');
+  const symSec = `<div class="sec"><b>شو حاسة اليوم؟</b></div><div class="chips">${SYMS.map(t => `<button class="chip${sym.includes(t) ? ' on' : ''}" data-act="csym" data-t="${t}">${t}</button>`).join('')}</div>`;
+  const note = `<p class="mut small center">الحساب تقريبي للمتابعة بس، وما بينفع كوسيلة لمنع الحمل. إذا عندك ألم قوي أو الدورة متأخرة كتير، استشيري دكتورة.</p>`;
+  if (!info || st.cycleEdit) {
+    return `${head}<main class="pad scroll">
+    <section class="card"><b>${info ? 'عدّلي معلومات دورتك' : 'خلينا نحسبلك دورتك'}</b><p class="mut small">حطي أول يوم من آخر دورة، وكم يوم عادة بين دورة ودورة.</p>
+    <form id="cyclef" class="form"><label>أول يوم من آخر دورة<input id="cy-d" type="date" required max="${todayKey()}" value="${info ? info.starts[info.starts.length - 1] : ''}"></label>
+    <div class="grid2"><label>طول الدورة (يوم)<input id="cy-l" type="number" inputmode="numeric" min="18" max="50" value="${c.len || 28}" required></label><label>كم يوم بتنزل<input id="cy-p" type="number" inputmode="numeric" min="1" max="10" value="${c.per || 5}" required></label></div>
+    <p class="mut small">إذا مش متأكدة، خلي 28 و5، وبتتظبط لحالها كل ما تسجلي دورة جديدة.</p>
+    <button class="btn" type="submit">احسبيلي</button>${info ? `<button class="btn ghost" type="button" data-act="cycleedit">إلغاء</button>` : ''}</form></section>
+    ${note}</main>${tabs('')}`;
+  }
+  const { len, per, cd, next, toNext, ovu, phase } = info, n = Math.max(len, Math.min(cd, 50));
+  const R = 112, cx = 140, cy = 140, dots = [];
+  for (let i = 1; i <= n; i++) {
+    const a = -Math.PI / 2 + (i - 1) / n * Math.PI * 2, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    const col = i <= per ? '#E8508A' : (i >= ovu - 4 && i <= ovu + 1) ? '#9BD33A' : (i > len - 7 && i <= len) ? '#FFC2D6' : i > len ? '#C9C2B0' : 'var(--line)';
+    const isT = i === cd;
+    dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${isT ? 14 : 9.5}" fill="${col}" ${isT ? 'stroke="#1F2A16" stroke-width="3"' : ''}/>`);
+  }
+  const ring = `<svg class="cring" viewBox="0 0 280 280" role="img" aria-label="اليوم ${cd} من ${len}">${dots.join('')}<text x="140" y="118" text-anchor="middle" class="cr1">اليوم</text><text x="140" y="160" text-anchor="middle" class="cr2">${cd}</text><text x="140" y="188" text-anchor="middle" class="cr3">من ${len}</text></svg>`;
+  const nextTxt = toNext > 0 ? `بعد ${toNext} يوم · ${shortDate(next)}` : toNext === 0 ? `متوقعة اليوم · ${shortDate(next)}` : `متأخرة ${-toNext} يوم`;
+  const ovD = addDays(info.last, ovu - 1);
+  const hist = info.starts.slice(-6).reverse();
+  const todayIsStart = info.starts.includes(todayKey());
+  return `${head}<main class="pad scroll">
+  <div class="cwrap">${ring}</div>
+  <div class="cleg"><span><i style="background:#E8508A"></i>الدورة</span><span><i style="background:#9BD33A"></i>الإباضة المتوقعة</span><span><i style="background:#FFC2D6"></i>قبل الدورة</span></div>
+  <div class="grid2 cst"><div class="card"><small>الدورة الجاية تقريبا</small><b>${nextTxt}</b></div><div class="card"><small>طول دورتك</small><b>${len} يوم${info.fromAvg ? ` · معدل آخر ${info.fromAvg + 1} دورات` : ''}</b></div></div>
+  <div class="card"><small>الإباضة المتوقعة</small><b>${shortDate(addDays(ovD, -4))} لـ ${shortDate(addDays(ovD, 1))}</b></div>
+  ${symSec}
+  <div class="ctip">${ic('heart', 20)}<p><b>${PHASE[phase][0]}:</b> ${PHASE[phase][1]}</p></div>
+  ${todayIsStart ? `<button class="btn ghost" data-act="cundo">بلشت اليوم؟ لا، ألغي</button>` : `<button class="btn" data-act="cstart">بلشت دورتي اليوم</button>`}
+  <details class="other"><summary>${ic('cal', 18)} بلشت بيوم تاني؟ سجلي التاريخ</summary><form id="cpastf" class="addrow"><input id="cp-d" type="date" required max="${todayKey()}"><button class="btn sm" type="submit">حفظ</button></form></details>
+  <section class="card"><div class="mh"><b>دوراتك المسجلة</b><button class="lnk" data-act="cycleedit">تعديل المعلومات</button></div>${hist.map(k => `<div class="cx"><span>${shortDate(kd(k))} ${kd(k).getFullYear()}</span><button data-act="cdel" data-k="${k}" aria-label="احذفي هاد التاريخ">×</button></div>`).join('')}</section>
+  ${note}</main>${tabs('')}`;
+}
+
 // ---------- drawer, mood sheet, install ----------
 const SOON = { measures: 'القياسات والوزن', inbody: 'الإنبادي الشهري', labs: 'الفحوصات الطبية', cycle: 'الدورة الشهرية', journal: 'يومياتي', archive: 'الأرشيف والتقويم', report: 'التقرير الأسبوعي', suggest: 'اقترحيلي أكلة' };
 function drawer() {
   const p = st.profile;
   return `<div class="dim" data-act="close"></div><aside class="drawer" role="dialog" aria-label="القائمة">
   <div class="dh"><span class="av lg">${esc((p.name || '؟')[0])}</span><div><b>${esc(p.name)}</b><small>هدفك: ${D.goals.find(g => g.id === p.goal)?.n || ''}${p.target ? ' · ' + esc(p.target) + ' كغ' : ''}</small></div></div>
-  ${[['home', 'home', 'الرئيسية'], ['checklist', 'check', 'تشيك ليست اليوم'], ['meals', 'food', 'الوجبات والأكل'], ['workout', 'gym', 'الرياضة والخطوات']].map(([v, i, t]) => `<button class="${st.view === v ? 'on' : ''}" data-act="nav" data-to="${v}">${ic(i, 20)}<span>${t}</span></button>`).join('')}
+  ${[['home', 'home', 'الرئيسية'], ['checklist', 'check', 'تشيك ليست اليوم'], ['meals', 'food', 'الوجبات والأكل'], ['workout', 'gym', 'الرياضة والخطوات'], ['cycle', 'heart', 'الدورة الشهرية']].map(([v, i, t]) => `<button class="${st.view === v ? 'on' : ''}" data-act="nav" data-to="${v}">${ic(i, 20)}<span>${t}</span></button>`).join('')}
   <div class="dsep"></div><small class="dl">جاي قريبا</small>
-  ${[['suggest', 'bulb'], ['measures', 'scale'], ['inbody', 'chart'], ['labs', 'flask'], ['cycle', 'heart'], ['journal', 'book'], ['archive', 'cal'], ['report', 'report']].map(([v, i]) => `<button class="soonb" data-act="nav" data-to="soon-${v}">${ic(i, 20)}<span>${SOON[v]}</span></button>`).join('')}
+  ${[['suggest', 'bulb'], ['measures', 'scale'], ['inbody', 'chart'], ['labs', 'flask'], ['journal', 'book'], ['archive', 'cal'], ['report', 'report']].map(([v, i]) => `<button class="soonb" data-act="nav" data-to="soon-${v}">${ic(i, 20)}<span>${SOON[v]}</span></button>`).join('')}
   <div class="dsep"></div>
   <button data-act="nav" data-to="account">${ic('palette', 20)}<span>حسابي والثيم</span></button><button data-act="signout">${ic('logout', 20)}<span>تسجيل الخروج</span></button>
   </aside>`;
@@ -255,7 +335,7 @@ function render() {
   if (!st.user) { app.innerHTML = vAuth(); return; }
   if (!st.profile || !st.profile.setup) { app.innerHTML = vSetup(); return; }
   const v = st.view;
-  app.innerHTML = (v === 'checklist' ? vChecklist() : v === 'meals' ? vMeals() : v.startsWith('meal-') ? vMeal(v.slice(5)) : v === 'workout' ? vWorkout() : v === 'account' ? vSettings() : v.startsWith('soon-') ? vSoon(SOON[v.slice(5)] || '') : vHome()) + overlay;
+  app.innerHTML = (v === 'checklist' ? vChecklist() : v === 'meals' ? vMeals() : v.startsWith('meal-') ? vMeal(v.slice(5)) : v === 'workout' ? vWorkout() : v === 'account' ? vSettings() : v === 'cycle' ? vCycle() : v.startsWith('soon-') ? vSoon(SOON[v.slice(5)] || '') : vHome()) + overlay;
 }
 function go(v) { overlay = ''; st.view = v; if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v); render(); const sc = document.querySelector('.scroll'); if (sc) sc.scrollTop = 0; }
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== st.view && st.profile?.setup) { st.view = h; overlay = ''; render(); } });
@@ -308,9 +388,17 @@ document.addEventListener('click', async e => {
   if (a === 'qty') {
     const mid = st.view.slice(5), list = st.day.meals[mid], id = b.dataset.id, d = +b.dataset.d;
     const it = list.find(x => x.id === id);
-    if (it) { it.q = Math.max(0, r1(it.q + d)); if (it.q <= 0) list.splice(list.indexOf(it), 1); } else list.push({ id, q: 1 });
+    if (it) { it.q = Math.max(0, r1(it.q + d)); if (it.q <= 0) list.splice(list.indexOf(it), 1); } else { const f = findFood({ id }); const row = { id, q: 1 }; if (f && f.mine) row.cf = { n: f.n, u: f.u, k: f.k, p: f.p || 0 }; list.push(row); }
     saveDay(); const y = document.querySelector('.scroll')?.scrollTop; render(); const sc = document.querySelector('.scroll'); if (sc) sc.scrollTop = y; return;
   }
+  if (a === 'cycleedit') { st.cycleEdit = !st.cycleEdit; render(); return; }
+  if (a === 'csym') { const t = b.dataset.t, x = st.day.cycleSym || []; st.day.cycleSym = x.includes(t) ? x.filter(y => y !== t) : [...x, t]; saveDay(); render(); return; }
+  if (a === 'cstart') { const c = st.profile.cycle ||= {}; c.starts = [...new Set([...(c.starts || []), todayKey()])].sort(); await saveProfile(); render(); toast('انسجل أول يوم دورة'); return; }
+  if (a === 'cundo') { const c = st.profile.cycle; c.starts = c.starts.filter(k => k !== todayKey()); await saveProfile(); render(); return; }
+  if (a === 'cdel') { const c = st.profile.cycle; if (c.starts.length <= 1) { st.cycleEdit = true; render(); return; } c.starts = c.starts.filter(k => k !== b.dataset.k); await saveProfile(); render(); toast('انحذف التاريخ'); return; }
+  if (a === 'openadd') { st.openAdd = true; render(); const d = $('#addmine'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => $('#c-n')?.focus(), 350); } return; }
+  if (a === 'editmine') { st.editMine = !st.editMine; render(); return; }
+  if (a === 'delmine') { st.profile.customFoods = myFoods().filter(f => f.id !== b.dataset.id); await saveProfile(); render(); toast('انشالت من أكلاتي'); return; }
   if (a === 'delx') { st.day.meals[st.view.slice(5)].splice(+b.dataset.i, 1); saveDay(); render(); return; }
   if (a === 'ex') { const i = +b.dataset.i, d = st.day.workout.done; st.day.workout.done = d.includes(i) ? d.filter(x => x !== i) : [...d, i]; saveDay(); const y = document.querySelector('.scroll')?.scrollTop; render(); document.querySelector('.scroll').scrollTop = y; return; }
   if (a === 'delextra') { st.day.workout.extra.splice(+b.dataset.i, 1); saveDay(); render(); return; }
@@ -330,6 +418,22 @@ document.addEventListener('submit', async e => {
     await saveProfile(); render(); toast('انحفظت التعديلات'); return;
   }
   if (f.id === 'taskf') { const n = $('#t-n').value.trim(); if (!n) return; (st.profile.customTasks ||= []).push({ id: Date.now(), n }); await saveProfile(); render(); return; }
+  if (f.id === 'cyclef') {
+    const d = $('#cy-d').value, l = +$('#cy-l').value, pr = +$('#cy-p').value; if (!d || !(l >= 18 && l <= 50) || !(pr >= 1 && pr <= 10)) return;
+    const c = st.profile.cycle ||= {}; c.len = l; c.per = pr; const old = (c.starts || []).filter(k => k < d);
+    c.starts = [...new Set([...(st.cycleEdit ? (c.starts || []).slice(0, -1).filter(k => k < d) : old), d])].sort();
+    st.cycleEdit = false; await saveProfile(); render(); toast('انحسبت دورتك'); return;
+  }
+  if (f.id === 'cpastf') { const d = $('#cp-d').value; if (!d) return; const c = st.profile.cycle ||= {}; c.starts = [...new Set([...(c.starts || []), d])].sort(); await saveProfile(); render(); toast('انسجل التاريخ'); return; }
+  if (f.id === 'minef') {
+    const n = $('#c-n').value.trim(), u = $('#c-u').value.trim() || 'حصة', k = +$('#c-k').value, pr = +$('#c-p').value || 0;
+    const ms = [...f.querySelectorAll('input[name=cm]:checked')].map(x => x.value).join('') || st.view.slice(5);
+    if (!n || !(k >= 0)) return;
+    const food = { id: 'c' + Date.now(), n, u, k, p: pr, c: 0, f: 0, m: ms, mine: true };
+    (st.profile.customFoods ||= []).push(food); await saveProfile();
+    const mid = st.view.slice(5); if (ms.includes(mid)) { st.day.meals[mid].push({ id: food.id, q: 1, cf: { n, u, k, p: pr } }); saveDay(); }
+    st.openAdd = false; render(); toast('انضافت لأكلاتي'); return;
+  }
   if (f.id === 'otherf') { const n = $('#o-n').value.trim(), k = +$('#o-k').value; if (!n || !(k >= 0)) return; st.day.meals[st.view.slice(5)].push({ x: 1, n, k, p: +$('#o-p').value || 0 }); saveDay(); render(); toast('انضافت'); return; }
   if (f.id === 'extraf') { const n = $('#e-n').value.trim(), m = +$('#e-m').value; if (!n || !m) return; st.day.workout.extra.push({ n, min: m }); saveDay(); render(); toast('انحفظت الرياضة'); return; }
   if (f.id === 'stepsf') { const n = +$('#s-n').value; if (!(n >= 0)) return; st.day.steps = n; saveDay(); render(); toast('انحفظت الخطوات'); return; }
